@@ -1,18 +1,50 @@
 "use client"
 
-import Link from "next/link"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Coins } from "lucide-react"
+import { useForm } from "react-hook-form"
+import { z } from "zod"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { Coins, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { ApiError } from "@/lib/http"
+import { login } from "@/services/authService"
+
+const schema = z.object({
+  login: z.string().min(1, { message: "Login é obrigatório" }),
+  senha: z.string().min(1, { message: "Senha é obrigatória" }),
+})
+
+type FormValues = z.infer<typeof schema>
 
 export default function LoginPage() {
   const router = useRouter()
+  const [formError, setFormError] = useState<string | null>(null)
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    router.push("/dashboard")
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { login: "", senha: "" },
+  })
+
+  const onSubmit = async (payload: FormValues) => {
+    setFormError(null)
+    try {
+      await login(payload)
+      router.push("/dashboard")
+    } catch (error) {
+      setFormError(
+        error instanceof ApiError
+          ? error.message
+          : "Não foi possível conectar ao servidor"
+      )
+    }
   }
 
   return (
@@ -29,45 +61,47 @@ export default function LoginPage() {
         </div>
 
         <div className="rounded-xl border bg-card p-6 shadow-sm">
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-medium">
-                E-mail
-              </label>
+              <Label htmlFor="login">Login</Label>
               <Input
-                id="email"
-                type="email"
-                placeholder="seu@email.com"
-                autoComplete="email"
-                required
+                id="login"
+                type="text"
+                placeholder="seu.login"
+                autoComplete="username"
+                {...register("login")}
               />
+              {errors.login && (
+                <p className="text-xs text-destructive">{errors.login.message}</p>
+              )}
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium">
-                Senha
-              </label>
+              <Label htmlFor="senha">Senha</Label>
               <Input
-                id="password"
+                id="senha"
                 type="password"
                 placeholder="••••••••"
                 autoComplete="current-password"
-                required
+                {...register("senha")}
               />
+              {errors.senha && (
+                <p className="text-xs text-destructive">{errors.senha.message}</p>
+              )}
             </div>
 
-            <Button type="submit" className="w-full">
+            {formError && (
+              <p className="text-sm text-destructive" role="alert">
+                {formError}
+              </p>
+            )}
+
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting && <Loader2 className="animate-spin" />}
               Entrar
             </Button>
           </form>
         </div>
-
-        <p className="text-center text-xs text-muted-foreground">
-          Ainda não tem conta?{" "}
-          <Link href="/dashboard" className="font-medium text-foreground underline-offset-4 hover:underline">
-            Acessar demo
-          </Link>
-        </p>
       </div>
     </div>
   )

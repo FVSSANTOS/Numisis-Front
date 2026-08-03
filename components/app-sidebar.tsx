@@ -25,6 +25,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import { logout } from "@/services/authService"
 
 const menuItems = [
   {
@@ -112,7 +113,7 @@ export function AppSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton render={<Link href="/login" />}>
+            <SidebarMenuButton onClick={() => logout()} render={<Link href="/login" />}>
               <span className="text-xs text-sidebar-foreground/70">Sair</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
