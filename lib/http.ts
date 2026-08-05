@@ -1,6 +1,6 @@
-import { clearSession, getToken } from "@/lib/session"
+import axios, { type AxiosError } from "axios"
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "")
+import { clearSession, getToken } from "@/lib/session"
 
 export class ApiError extends Error {
   status: number
@@ -12,31 +12,28 @@ export class ApiError extends Error {
   }
 }
 
-async function extractErrorMessage(response: Response): Promise<string> {
-  try {
-    const body = await response.json()
-    if (typeof body?.message === "string") return body.message
-    if (typeof body?.error === "string") return body.error
-  } catch {
-    // corpo vazio ou não-JSON — ignora e usa o fallback abaixo
-  }
-  return response.statusText || `Erro ${response.status}`
-}
+export const api = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_API_URL,
+  headers: { "Content-Type": "application/json" },
+})
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+api.interceptors.request.use((config) => {
   const token = getToken()
-  const headers = new Headers(init.headers)
-  headers.set("Content-Type", "application/json")
-  if (token) headers.set("Authorization", `Bearer ${token}`)
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
 
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers })
+api.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError<{ message?: string; error?: string }>) => {
+    if (error.response?.status === 401) clearSession()
 
-  if (!response.ok) {
-    if (response.status === 401) clearSession()
-    throw new ApiError(response.status, await extractErrorMessage(response))
+    const status = error.response?.status ?? 0
+    const message =
+      error.response?.data?.message ??
+      error.response?.data?.error ??
+      (error.response?.statusText || error.message)
+
+    return Promise.reject(new ApiError(status, message))
   }
-
-  if (response.status === 204) return undefined as T
-
-  return (await response.json()) as T
-}
+)

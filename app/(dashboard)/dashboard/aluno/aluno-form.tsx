@@ -11,15 +11,17 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/lib/http"
-import * as alunoService from "@/services/alunoService"
-import * as telefoneService from "@/services/telefoneService"
-import type { AlunoDTO, AlunoPayload } from "@/types/aluno"
-import type { Telefone, TelefonePayload } from "@/types/telefone"
+import * as crud from "@/services/crud"
+import type { AlunoCompleto, AlunoDTO, AlunoPayload } from "@/types/aluno"
+import type { Role } from "@/types/usuario"
 
 import DadosPessoais from "./aluno-page"
 import Endereco from "./endereco-page"
 import Contato from "./contato-page"
+import Usuario from "./usuario-page"
 import HistoricoEscolarPage from "./historico-page"
+
+const ALUNO_ROLE: Role = "ALUNO"
 
 export const alunoFormSchema = z
   .object({
@@ -50,27 +52,64 @@ export const alunoFormSchema = z
         tipo: z.string().min(1, { message: "Tipo é obrigatório" }),
       })
     ),
-  })
-  .superRefine(({ idade, nomeMae, nomePai }, ctx) => {
-    if (Number(idade) >= 18) return
 
-    if (!nomeMae?.trim()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["nomeMae"],
-        message: "Nome da Mãe é obrigatório para menores de idade",
-      })
-    }
-    if (!nomePai?.trim()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["nomePai"],
-        message: "Nome do Pai é obrigatório para menores de idade",
-      })
-    }
+    usuarioLogin: z.string().optional(),
+    usuarioSenha: z.string().optional(),
+    usuarioConfirmarSenha: z.string().optional(),
   })
+  .superRefine(
+    ({ idade, nomeMae, nomePai, usuarioLogin, usuarioSenha, usuarioConfirmarSenha }, ctx) => {
+      if (Number(idade) < 18) {
+        if (!nomeMae?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["nomeMae"],
+            message: "Nome da Mãe é obrigatório para menores de idade",
+          })
+        }
+        if (!nomePai?.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["nomePai"],
+            message: "Nome do Pai é obrigatório para menores de idade",
+          })
+        }
+      }
+
+      // O gatilho é a senha, não o login: o login já vem preenchido (e desabilitado)
+      // quando o aluno já tem usuário, então só validamos os campos de acesso quando
+      // uma senha nova de fato foi digitada — sem isso, editar outra aba não deveria
+      // forçar o admin a redigitar senha.
+      const querDefinirSenha = usuarioSenha || usuarioConfirmarSenha
+      if (!querDefinirSenha) return
+
+      if (!usuarioLogin?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["usuarioLogin"],
+          message: "Login é obrigatório para criar o acesso",
+        })
+      }
+      if (!usuarioSenha || usuarioSenha.length < 6) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["usuarioSenha"],
+          message: "Senha deve ter ao menos 6 caracteres",
+        })
+      }
+      if (usuarioSenha !== usuarioConfirmarSenha) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["usuarioConfirmarSenha"],
+          message: "As senhas não coincidem",
+        })
+      }
+    }
+  )
 
 export type AlunoFormValues = z.infer<typeof alunoFormSchema>
+
+const ENTIDADE = "alunos"
 
 const emptyValues: AlunoFormValues = {
   nome: "",
@@ -89,6 +128,9 @@ const emptyValues: AlunoFormValues = {
   cidade: "",
   email: "",
   telefones: [],
+  usuarioLogin: "",
+  usuarioSenha: "",
+  usuarioConfirmarSenha: "",
 }
 
 function mapAlunoToForm(aluno: AlunoDTO): AlunoFormValues {
@@ -101,20 +143,19 @@ function mapAlunoToForm(aluno: AlunoDTO): AlunoFormValues {
     nomePai: aluno.nomePai ?? "",
     condicaoEspecial: aluno.condicaoEspecial ?? "",
     alergia: aluno.alergia ?? "",
-    // AlunoDTO (GET) não retorna endereço — só aparece no corpo de criar/atualizar.
-    // O usuário precisa preencher novamente para atualizar (ver aviso na aba Endereço).
-    cep: "",
-    rua: "",
-    numero: "",
-    complemento: "",
-    bairro: "",
-    cidade: "",
+    cep: aluno.endereco?.cep ?? "",
+    rua: aluno.endereco?.rua ?? "",
+    numero: aluno.endereco?.numero ?? "",
+    complemento: aluno.endereco?.complemento ?? "",
+    bairro: aluno.endereco?.bairro ?? "",
+    cidade: aluno.endereco?.cidade ?? "",
     email: aluno.email ?? "",
     telefones: aluno.telefones.map((telefone) => ({
       id: telefone.id,
       numero: telefone.numero,
       tipo: telefone.tipo,
     })),
+    usuarioLogin: aluno.usuarioLogin ?? "",
   }
 }
 
@@ -142,42 +183,36 @@ function buildPayload(values: AlunoFormValues): AlunoPayload {
     nomePai: values.nomePai || undefined,
     condicaoEspecial: values.condicaoEspecial,
     alergia: values.alergia,
+    telefones: values.telefones,
   }
-}
-
-async function reconcileTelefones(
-  pessoaId: number,
-  original: Telefone[],
-  current: AlunoFormValues["telefones"]
-) {
-  const currentIds = new Set(current.filter((t) => t.id !== undefined).map((t) => t.id))
-
-  await Promise.all(
-    original.filter((t) => !currentIds.has(t.id)).map((t) => telefoneService.excluir(t.id))
-  )
-
-  await Promise.all(
-    current.map((telefone) => {
-      const payload: TelefonePayload = {
-        numero: telefone.numero,
-        tipo: telefone.tipo,
-        pessoa: { id: pessoaId },
-      }
-      return telefone.id
-        ? telefoneService.atualizar(telefone.id, payload)
-        : telefoneService.criar(payload)
-    })
-  )
 }
 
 const tabs = [
   { id: "dados", label: "Dados Pessoais" },
   { id: "endereco", label: "Endereço" },
   { id: "contato", label: "Contato" },
+  { id: "usuario", label: "Usuário" },
   { id: "historico", label: "Histórico Escolar" },
 ] as const
 
 type TabId = (typeof tabs)[number]["id"]
+
+const tabFields: Record<TabId, (keyof AlunoFormValues)[]> = {
+  dados: [
+    "nome",
+    "cpf",
+    "idade",
+    "dataNascimento",
+    "nomeMae",
+    "nomePai",
+    "condicaoEspecial",
+    "alergia",
+  ],
+  endereco: ["cep", "rua", "numero", "complemento", "bairro", "cidade"],
+  contato: ["email", "telefones"],
+  usuario: ["usuarioLogin", "usuarioSenha", "usuarioConfirmarSenha"],
+  historico: [],
+}
 
 interface AlunoFormProps {
   mode: "create" | "edit"
@@ -192,23 +227,30 @@ export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
   )
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [originalTelefones, setOriginalTelefones] = useState<Telefone[]>([])
+  const [existingUsuarioLogin, setExistingUsuarioLogin] = useState<string | null>(null)
+  const [existingUsuarioId, setExistingUsuarioId] = useState<number | null>(null)
 
   const form = useForm<AlunoFormValues>({
     resolver: zodResolver(alunoFormSchema),
     defaultValues: emptyValues,
   })
+  const {
+    formState: { errors },
+  } = form
+
+  const tabHasError = (tabId: TabId) => tabFields[tabId].some((field) => Boolean(errors[field]))
 
   useEffect(() => {
     if (mode !== "edit" || !alunoId) return
     let cancelled = false
 
-    alunoService
-      .buscarPorId(alunoId)
+    crud
+      .buscarPorId<AlunoDTO>(ENTIDADE, alunoId)
       .then((aluno) => {
         if (cancelled) return
         form.reset(mapAlunoToForm(aluno))
-        setOriginalTelefones(aluno.telefones)
+        setExistingUsuarioLogin(aluno.usuarioLogin)
+        setExistingUsuarioId(aluno.usuarioID)
         setLoadStatus("ready")
       })
       .catch((error) => {
@@ -222,19 +264,31 @@ export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
     }
   }, [mode, alunoId, form])
 
-  const availableTabs = mode === "create" ? tabs.filter((tab) => tab.id !== "historico") : tabs
+  const availableTabs = tabs.filter((tab) => tab.id !== "historico" || mode === "edit")
 
   const onSubmit = async (values: AlunoFormValues) => {
     setSaveError(null)
     const payload = buildPayload(values)
 
     try {
+      // Só mexe no usuário se uma senha nova foi digitada — o backend criptografa a
+      // senha embutida no próprio salvamento do Aluno, então não precisa mais do
+      // passo separado por /api/usuarios. Ao atualizar um usuário que já existe,
+      // manda o id de volta — sem ele o Hibernate acha que é um Usuario novo e
+      // tenta inserir, colidindo com o login (unique).
+      if (values.usuarioSenha) {
+        payload.usuario = {
+          id: existingUsuarioId ?? undefined,
+          login: values.usuarioLogin ?? "",
+          senha: values.usuarioSenha,
+          role: ALUNO_ROLE,
+        }
+      }
+
       if (mode === "create") {
-        const created = await alunoService.criar(payload)
-        await reconcileTelefones(created.id, [], values.telefones)
+        await crud.criar<AlunoCompleto>(ENTIDADE, payload)
       } else if (alunoId) {
-        await alunoService.atualizar(alunoId, payload)
-        await reconcileTelefones(alunoId, originalTelefones, values.telefones)
+        await crud.atualizar<AlunoCompleto>(ENTIDADE, alunoId, { ...payload, id: alunoId })
       }
       router.push("/dashboard/aluno")
     } catch (error) {
@@ -278,19 +332,35 @@ export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
               >
-                {tab.label}
+                <span className="inline-flex items-center gap-1.5">
+                  {tab.label}
+                  {tabHasError(tab.id) && (
+                    <span
+                      className="size-1.5 rounded-full bg-destructive"
+                      aria-label="Esta aba tem campos com erro"
+                    />
+                  )}
+                </span>
               </button>
             ))}
           </div>
           <CardContent className="py-6">
             {activeTab === "dados" && <DadosPessoais />}
-            {activeTab === "endereco" && <Endereco mode={mode} />}
+            {activeTab === "endereco" && <Endereco />}
             {activeTab === "contato" && <Contato />}
-            {activeTab === "historico" && mode === "edit" && <HistoricoEscolarPage />}
+            {activeTab === "usuario" && <Usuario existingLogin={existingUsuarioLogin} />}
+            {activeTab === "historico" && mode === "edit" && alunoId && (
+              <HistoricoEscolarPage alunoId={alunoId} />
+            )}
           </CardContent>
         </Card>
 
         <div className="flex items-center justify-end gap-3">
+          {Object.keys(errors).length > 0 && (
+            <p className="text-sm text-destructive" role="alert">
+              Existem campos obrigatórios ou inválidos — verifique as abas marcadas.
+            </p>
+          )}
           {saveError && (
             <p className="text-sm text-destructive" role="alert">
               {saveError}

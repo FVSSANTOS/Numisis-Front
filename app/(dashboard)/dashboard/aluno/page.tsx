@@ -1,22 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import type { ColumnDef } from "@tanstack/react-table"
 import { Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { DataTable } from "@/components/ui/data-table"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,9 +22,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { ApiError } from "@/lib/http"
-import * as alunoService from "@/services/alunoService"
+import * as crud from "@/services/crud"
 import type { AlunoDTO } from "@/types/aluno"
 
+const ENTIDADE = "alunos"
 const PAGE_SIZE = 10
 
 export default function AlunosListPage() {
@@ -44,8 +38,8 @@ export default function AlunosListPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
   const fetchPage = useCallback((targetPage: number) => {
-    alunoService
-      .listar({ page: targetPage, size: PAGE_SIZE })
+    crud
+      .listarPaginado<AlunoDTO>(ENTIDADE, { page: targetPage, size: PAGE_SIZE })
       .then((result) => {
         setAlunos(result.content)
         setTotalPages(result.totalPages)
@@ -71,15 +65,92 @@ export default function AlunosListPage() {
     fetchPage(0)
   }, [fetchPage])
 
-  const handleDelete = async (id: number) => {
-    try {
-      await alunoService.excluir(id)
-      setDeletingId(null)
-      reload(page)
-    } catch (error) {
-      setErrorMessage(error instanceof ApiError ? error.message : "Erro ao excluir aluno")
-    }
-  }
+  const handleDelete = useCallback(
+    async (id: number) => {
+      try {
+        await crud.excluir(ENTIDADE, id)
+        setDeletingId(null)
+        reload(page)
+      } catch (error) {
+        setErrorMessage(error instanceof ApiError ? error.message : "Erro ao excluir aluno")
+      }
+    },
+    [page, reload]
+  )
+
+  const columns = useMemo<ColumnDef<AlunoDTO>[]>(
+    () => [
+      {
+        id: "nome",
+        accessorKey: "nome",
+        header: "Nome",
+        meta: { label: "Nome" },
+        cell: ({ getValue }) => <span className="font-medium">{getValue<string>()}</span>,
+      },
+      {
+        id: "cursos",
+        accessorFn: (aluno) => aluno.cursos.join(", "),
+        header: "Cursos",
+        meta: { label: "Cursos" },
+        cell: ({ getValue }) =>
+          getValue<string>() || <span className="text-muted-foreground">Sem matrícula</span>,
+      },
+      {
+        id: "email",
+        accessorKey: "email",
+        header: "E-mail",
+        meta: { label: "E-mail" },
+      },
+      {
+        id: "telefone",
+        accessorFn: (aluno) => aluno.telefones[0]?.numero ?? "",
+        header: "Telefone",
+        meta: { label: "Telefone" },
+        cell: ({ getValue }) => getValue<string>() || "—",
+      },
+      {
+        id: "actions",
+        header: "",
+        enableHiding: false,
+        enableGlobalFilter: false,
+        cell: ({ row }) => {
+          const aluno = row.original
+          return (
+            <div onClick={(event) => event.stopPropagation()}>
+              <AlertDialog
+                open={deletingId === aluno.id}
+                onOpenChange={(open) => setDeletingId(open ? aluno.id : null)}
+              >
+                <AlertDialogTrigger
+                  render={
+                    <Button variant="ghost" size="icon-sm" aria-label={`Excluir ${aluno.nome}`} />
+                  }
+                >
+                  <Trash2 className="text-destructive" />
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Excluir aluno</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Tem certeza que deseja excluir {aluno.nome}? Essa ação não pode ser
+                      desfeita.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => handleDelete(aluno.id)}>
+                      Excluir
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          )
+        },
+      },
+    ],
+    [deletingId, handleDelete]
+  )
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
@@ -90,7 +161,7 @@ export default function AlunosListPage() {
             Gerencie os alunos matriculados na escola.
           </p>
         </div>
-        <Button render={<Link href="/dashboard/aluno/novo" />}>
+        <Button nativeButton={false} render={<Link href="/dashboard/aluno/novo" />}>
           <Plus />
           Novo aluno
         </Button>
@@ -116,81 +187,13 @@ export default function AlunosListPage() {
 
         {status === "ready" && (
           <>
-            <Table>
-              <TableCaption>
-                {alunos.length} aluno(s) — página {page + 1} de {Math.max(totalPages, 1)}.
-              </TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nome</TableHead>
-                  <TableHead>Cursos</TableHead>
-                  <TableHead>E-mail</TableHead>
-                  <TableHead>Telefone</TableHead>
-                  <TableHead className="w-10" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {alunos.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
-                      Nenhum aluno cadastrado.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  alunos.map((aluno) => (
-                    <TableRow
-                      key={aluno.id}
-                      className="cursor-pointer"
-                      onClick={() => router.push(`/dashboard/aluno/${aluno.id}`)}
-                    >
-                      <TableCell className="font-medium">{aluno.nome}</TableCell>
-                      <TableCell>
-                        {aluno.cursos.length > 0 ? (
-                          aluno.cursos.join(", ")
-                        ) : (
-                          <span className="text-muted-foreground">Sem matrícula</span>
-                        )}
-                      </TableCell>
-                      <TableCell>{aluno.email}</TableCell>
-                      <TableCell>{aluno.telefones[0]?.numero ?? "—"}</TableCell>
-                      <TableCell onClick={(event) => event.stopPropagation()}>
-                        <AlertDialog
-                          open={deletingId === aluno.id}
-                          onOpenChange={(open) => setDeletingId(open ? aluno.id : null)}
-                        >
-                          <AlertDialogTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Excluir ${aluno.nome}`}
-                              />
-                            }
-                          >
-                            <Trash2 className="text-destructive" />
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Excluir aluno</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                Tem certeza que deseja excluir {aluno.nome}? Essa ação não
-                                pode ser desfeita.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => handleDelete(aluno.id)}>
-                                Excluir
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+            <DataTable
+              columns={columns}
+              data={alunos}
+              searchPlaceholder="Buscar aluno..."
+              emptyMessage="Nenhum aluno cadastrado."
+              onRowClick={(aluno) => router.push(`/dashboard/aluno/${aluno.id}`)}
+            />
 
             <div className="flex items-center justify-end gap-2 pt-4">
               <Button

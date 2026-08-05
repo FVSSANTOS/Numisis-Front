@@ -28,7 +28,11 @@ Vincula um [Aluno](aluno.md) a um [Curso](curso.md).
 
 `GET /api/matriculas`
 
-**Sem paginação, sem envelope.** Retorno: `200 OK`, array de `Matricula`.
+**Sem paginação.** Retorno: `200 OK`
+
+```json
+{ "message": "Matrículas retornadas com sucesso!", "dado": [ /* Matricula[] */ ] }
+```
 
 ---
 
@@ -36,7 +40,7 @@ Vincula um [Aluno](aluno.md) a um [Curso](curso.md).
 
 `GET /api/matriculas/{id}`
 
-**Sem envelope.** Retorno: `200 OK`, ou `404 Not Found` se não existir.
+Retorno: `200 OK`, `{ "message": "Matrícula encontrada com sucesso!", "dado": { /* Matricula */ } }`, ou `404 Not Found`, `{ "message": "Matrícula não encontrada com id: {id}" }` (sem `dado`) se não existir.
 
 ---
 
@@ -44,7 +48,7 @@ Vincula um [Aluno](aluno.md) a um [Curso](curso.md).
 
 `POST /api/matriculas`
 
-**Sem envelope.** Retorno: `201 Created`.
+Retorno: `201 Created`, `{ "message": "Matrícula salva com sucesso!", "dado": { /* Matricula */ } }`.
 
 ---
 
@@ -52,7 +56,7 @@ Vincula um [Aluno](aluno.md) a um [Curso](curso.md).
 
 `PUT /api/matriculas/{id}`
 
-**Sem envelope.** Retorno: `200 OK`.
+Retorno: `200 OK`, `{ "message": "Matrícula atualizada com sucesso!", "dado": { /* Matricula */ } }`.
 
 ---
 
@@ -60,9 +64,10 @@ Vincula um [Aluno](aluno.md) a um [Curso](curso.md).
 
 `DELETE /api/matriculas/{id}`
 
-**Sem envelope.** Retorno: `204 No Content`, ou `404 Not Found` se não existir.
+Retorno: `204 No Content`, `{ "message": "Matrícula deletada com sucesso!" }`, ou `404 Not Found`, `{ "message": "Matrícula não encontrada com id: {id}" }` se não existir.
 
 ## Observações
 
 - Único endpoint de listagem da API que não é paginado nem tem parâmetros de página — retorna sempre a lista completa.
 - Assim como `CursoDisciplina`, o `@JsonIgnore` em `aluno`/`curso` limita o uso direto desta resposta para exibir "matrículas de um aluno" — considere obter esse dado por outra via (ex.: relação `Aluno.matriculas`, também sujeita a lazy-loading) até que o backend exponha `alunoId`/`cursoId`.
+- `GET /api/alunos` e `GET /api/alunos/{id}` já expõem os **nomes** dos cursos de cada aluno em `AlunoDTO.cursos` (derivado de `Matricula.curso.nome` no `AlunoMapper`) — para exibir "em quais cursos o aluno está matriculado" na UI, prefira esse campo em vez de cruzar dados deste endpoint manualmente. Ver [aluno.md](aluno.md).

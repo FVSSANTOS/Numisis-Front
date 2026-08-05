@@ -1,5 +1,5 @@
 import type { Endereco } from "@/types/endereco"
-import type { Telefone } from "@/types/telefone"
+import type { Telefone, TelefoneEmbedded } from "@/types/telefone"
 import type { UsuarioPayload } from "@/types/usuario"
 
 export interface AlunoDTO {
@@ -15,6 +15,9 @@ export interface AlunoDTO {
   condicaoEspecial: string
   alergia: string
   cursos: string[]
+  endereco: Endereco | null
+  usuarioLogin: string | null
+  usuarioID: number | null
 }
 
 export interface AlunoPayload {
@@ -30,6 +33,7 @@ export interface AlunoPayload {
   nomePai?: string
   condicaoEspecial: string
   alergia: string
+  telefones?: TelefoneEmbedded[]
 }
 
 export interface AlunoCompleto extends AlunoPayload {

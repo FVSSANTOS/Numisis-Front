@@ -4,8 +4,8 @@ export interface Telefone {
   tipo: string
 }
 
-export interface TelefonePayload {
+export interface TelefoneEmbedded {
+  id?: number
   numero: string
   tipo: string
-  pessoa: { id: number }
 }

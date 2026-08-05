@@ -14,7 +14,7 @@ function formatCep(value: string) {
   return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits
 }
 
-export default function Endereco({ mode }: { mode: "create" | "edit" }) {
+export default function Endereco() {
   const [isSearchingCep, setIsSearchingCep] = useState(false)
   const [cepError, setCepError] = useState<string | null>(null)
   const lastRequestedCep = useRef<string | null>(null)
@@ -54,13 +54,6 @@ export default function Endereco({ mode }: { mode: "create" | "edit" }) {
 
   return (
     <div className="flex flex-col gap-5">
-      {mode === "edit" && (
-        <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
-          A API não retorna o endereço atual ao buscar um aluno — preencha os campos
-          abaixo apenas se quiser cadastrar ou substituir o endereço.
-        </p>
-      )}
-
       <div className="grid grid-cols-12 gap-x-4 gap-y-5">
         <div className="col-span-12 md:col-span-4">
           <Label htmlFor="cep" className="mb-1.5">
