@@ -95,7 +95,7 @@ Body: entidade `Aluno` completa (não o DTO).
 | `dataCadastro` | string (ISO datetime) | não | |
 | `email` | string | não | |
 | `endereco` | objeto `Endereco` | não | persistido em cascata se enviado |
-| `usuario` | objeto `Usuario` (`login`, `senha` em texto puro, `role`) | não | persistido em cascata se enviado. Quando é um usuário novo (`usuario.id` nulo), `AlunoService` criptografa `senha` com BCrypt antes de salvar (mesmo `PasswordEncoder` de `/api/usuarios`) — envie sempre a senha em texto puro aqui, nunca um hash. Um mesmo `Usuario` não pode ficar vinculado a mais de uma pessoa (`usuario_id` é `unique` na tabela `pessoa`, validado também em código) |
+| `usuario` | objeto `Usuario` (`login`, `senha` em texto puro, `role`) | não | persistido em cascata se enviado. `senha` é sempre tratada por `AlunoService.tratarSenhaUsuario` antes de salvar — ver regra de senha abaixo. Um mesmo `Usuario` não pode ficar vinculado a mais de uma pessoa (`usuario_id` é `unique` na tabela `pessoa`, validado também em código) |
 | `nomeMae` | string | condicional | obrigatório se `idade < 18` |
 | `nomePai` | string | condicional | obrigatório se `idade < 18` |
 | `condicaoEspecial` | string | sim (`@NotBlank`) | |
@@ -106,6 +106,16 @@ Regras de negócio (`AlunoService.salvar`), todas retornando corretamente `400 B
 - `usuario` embutido, novo (`usuario.id` nulo) com `login` que já existe em outro usuário → "Já existe um usuário com esse login." (checado via `UsuarioRepository.existsByLogin`)
 - `usuario` embutido referenciando um usuário **já existente** (`usuario.id` preenchido) que já está vinculado a outra pessoa → "Esse usuário já está vinculado a outra pessoa." (checado via `PessoaRepository.existsByUsuarioId`)
 - `idade < 18` sem `nomeMae` ou `nomePai` → "Para menores de idade, nome do pai e da mãe são obrigatórios."
+
+### Regra de senha do `usuario` embutido (`tratarSenhaUsuario`, usado em `criar` e `atualizar`)
+
+| Situação | Comportamento |
+|---|---|
+| `usuario.id` nulo (usuário novo) | `senha` enviada (texto puro) é criptografada com BCrypt |
+| `usuario.id` preenchido (usuário existente) **com** `senha` no corpo | `senha` enviada (texto puro) é criptografada com BCrypt — é assim que se troca a senha de um aluno já existente: reenvie o `usuario` com o mesmo `id`, `login`/`role` e a nova senha em texto puro |
+| `usuario.id` preenchido **sem** `senha` no corpo (campo ausente/vazio) | o hash atual é mantido (busca o `Usuario` no banco e reaproveita a senha) — evita zerar a senha ao editar outros campos do aluno sem tocar no usuário |
+
+Nunca envie um hash já criptografado no campo `senha` — em todos os casos acima o valor enviado (quando presente) é tratado como texto puro e recriptografado.
 
 Retorno esperado (sucesso): `201 Created`
 
@@ -124,7 +134,7 @@ Body: mesmo formato de Criar (entidade `Aluno` completa). O `id` da URL não é 
 `AlunoService.atualizar` roda proteções específicas para `usuario`:
 - Se o corpo do `PUT` **não incluir** `usuario` (campo ausente/`null`), o backend preserva o `usuario` que o aluno já tinha, em vez de desvincular — isso evita que uma edição parcial (ex.: só atualizando `endereco`) apague o vínculo com o usuário sem querer.
 - Se o corpo incluir um `usuario` com `id` de um usuário **já vinculado a outra pessoa**, retorna `400` ("Esse usuário já está vinculado a outra pessoa.").
-- Se o corpo incluir um `usuario` **novo** (`usuario.id` nulo), a `senha` enviada em texto puro é criptografada com BCrypt antes de salvar, mesma regra do `criar`.
+- Tratamento de senha: mesma tabela da seção "Criar" acima — inclui o caso de **trocar a senha de um aluno existente**, reenviando `usuario.id` + a nova senha em texto puro.
 
 Retorno: `200 OK`, `AuthResponse<Aluno>` (entidade crua).
 

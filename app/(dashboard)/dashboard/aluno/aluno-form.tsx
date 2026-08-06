@@ -62,44 +62,40 @@ export const alunoFormSchema = z
       if (Number(idade) < 18) {
         if (!nomeMae?.trim()) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: "custom",
             path: ["nomeMae"],
             message: "Nome da Mãe é obrigatório para menores de idade",
           })
         }
         if (!nomePai?.trim()) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: "custom",
             path: ["nomePai"],
             message: "Nome do Pai é obrigatório para menores de idade",
           })
         }
       }
 
-      // O gatilho é a senha, não o login: o login já vem preenchido (e desabilitado)
-      // quando o aluno já tem usuário, então só validamos os campos de acesso quando
-      // uma senha nova de fato foi digitada — sem isso, editar outra aba não deveria
-      // forçar o admin a redigitar senha.
       const querDefinirSenha = usuarioSenha || usuarioConfirmarSenha
       if (!querDefinirSenha) return
 
       if (!usuarioLogin?.trim()) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["usuarioLogin"],
           message: "Login é obrigatório para criar o acesso",
         })
       }
       if (!usuarioSenha || usuarioSenha.length < 6) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["usuarioSenha"],
           message: "Senha deve ter ao menos 6 caracteres",
         })
       }
       if (usuarioSenha !== usuarioConfirmarSenha) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["usuarioConfirmarSenha"],
           message: "As senhas não coincidem",
         })

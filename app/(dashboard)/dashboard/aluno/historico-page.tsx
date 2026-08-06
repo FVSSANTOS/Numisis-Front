@@ -69,6 +69,13 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
   const columns = useMemo<ColumnDef<HistoricoDisciplina>[]>(
     () => [
       {
+        id: "nome",
+        accessorKey: "disciplina",
+        header: "Nome",
+        meta: { label: "Nome" },
+        cell: ({ getValue }) => <span className="font-medium">{getValue<string>()}</span>,
+      },
+      {
         id: "ano",
         accessorKey: "ano",
         header: "Ano",
@@ -133,7 +140,7 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
     <DataTable
       columns={columns}
       data={historico}
-      searchPlaceholder="Buscar por ano, semestre ou situação..."
+      searchPlaceholder="Buscar por disciplina, ano, semestre ou situação..."
       emptyMessage="Nenhum registro encontrado."
     />
   )

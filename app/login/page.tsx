@@ -36,6 +36,7 @@ export default function LoginPage() {
   const onSubmit = async (payload: FormValues) => {
     setFormError(null)
     try {
+      console.log("Payload:", payload) // Log the payload to check its structure
       await login(payload)
       router.push("/dashboard")
     } catch (error) {
