@@ -8,7 +8,10 @@ import {
   Coins,
   Users,
   BookOpen,
+  BookMarked,
   GraduationCap,
+  ClipboardCheck,
+  CalendarDays,
   BookUser,
 } from "lucide-react"
 
@@ -40,23 +43,28 @@ const menuItems = [
   },
   {
     title: "Professores",
-    href: "/dashboard/professores",
+    href: "/dashboard/professor",
     icon: GraduationCap,
   },
   {
+    title: "Disciplinas",
+    href: "/dashboard/disciplina",
+    icon: BookMarked,
+  },
+  {
     title: "Cursos",
-    href: "/dashboard/cursos",
+    href: "/dashboard/curso",
     icon: BookOpen,
   },
   {
     title: "Matrículas",
-    href: "/dashboard/matriculas",
-    icon: Users,
+    href: "/dashboard/matricula",
+    icon: ClipboardCheck,
   },
   {
     title: "Turmas",
-    href: "/dashboard/turmas",
-    icon: Users,
+    href: "/dashboard/turma",
+    icon: CalendarDays,
   },
   {
     title: "Configurações",

@@ -2,10 +2,21 @@ export type StatusHistorico = "APROVADO" | "REPROVADO" | "EM_ANDAMENTO"
 
 export interface HistoricoDisciplina {
   id: number
-  disciplina: string
   nota: number
   faltas: number
-  ano: number
-  semestre: number
+  ano: number | null
+  semestre: number | null
+  disciplina: string | null
+  alunoId: number | null
+  alunoNome: string | null
+  situacao: StatusHistorico
+}
+
+export interface HistoricoDisciplinaPayload {
+  id?: number
+  aluno: { id: number }
+  turma: { id: number }
+  nota: number
+  faltas: number
   situacao: StatusHistorico
 }
