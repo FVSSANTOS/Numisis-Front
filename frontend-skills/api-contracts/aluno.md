@@ -15,6 +15,7 @@ Todas as rotas exigem JWT. Permissões definidas via `@PreAuthorize` no controll
 | Criar | `ADMIN` |
 | Listar | `ADMIN`, `PROFESSOR` |
 | Buscar por id | `ADMIN`, `PROFESSOR` |
+| Buscar logado (`/me`) | `ADMIN`, `PROFESSOR`, `ALUNO` |
 | Atualizar | `ADMIN` |
 | Excluir | qualquer usuário autenticado (sem `@PreAuthorize`) |
 
@@ -57,6 +58,22 @@ Retorno: `200 OK`
 { "message": "Aluno encontrado com sucesso", "dado": { /* AlunoDTO */ } }
 ```
 
+---
+
+## Buscar o aluno logado
+
+`GET /api/alunos/me`
+
+Resolve o `Aluno` a partir do `Usuario` autenticado no JWT (não recebe `id`/`usuarioId` como parâmetro). Diferente de `Listar`/`Buscar por id`, esta rota libera explicitamente a role `ALUNO` — é o único jeito de um `ALUNO` logado descobrir seu próprio `AlunoDTO.id`, já que ele não tem permissão para `GET /api/alunos` (listagem geral).
+
+Retorno: `200 OK`
+
+```json
+{ "message": "Aluno encontrado com sucesso", "dado": { /* AlunoDTO */ } }
+```
+
+Se o `Usuario` logado não tiver `Aluno` vinculado, o resultado observado é **500** (mesmo padrão de "não encontrado" mascarado por `catch (Exception e)` já descrito na seção "Observações" abaixo), não 404.
+
 ### AlunoDTO
 
 | Campo | Tipo | Descrição |
@@ -75,6 +92,7 @@ Retorno: `200 OK`
 | `cursos` | `string[]` | nomes (distintos) dos cursos em que o aluno tem matrícula, derivados de `Aluno.matriculas[].curso.nome`. Lista vazia (`[]`) se o aluno não estiver matriculado em nenhum curso. Não traz `id` do curso, apenas o nome — se a tela precisar do id para navegação, será necessário ajuste adicional no backend (`AlunoMapper`/`AlunoDTO`) |
 | `endereco` | objeto `Endereco` \| `null` | ver [endereco.md](endereco.md); vem direto de `Aluno.getEndereco()` |
 | `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado (`Aluno.usuario.login`) — a senha (hash) **não** é exposta aqui, ao contrário do corpo de `criar`/`atualizar`, que retorna o objeto `Usuario` completo |
+| `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`); `0` se `Aluno.usuario` for `null` (o mapper não trata esse caso como opcional) |
 
 Note que `AlunoDTO` **não** inclui `dataCadastro`, `matriculas` (a lista bruta) nem `historicos`, mesmo esses existindo na entidade — só aparecem no corpo de `criar`/`atualizar` (ver abaixo), que retornam a entidade crua.
 

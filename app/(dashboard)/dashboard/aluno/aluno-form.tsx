@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/lib/http"
+import { getSessionUser } from "@/lib/session"
 import * as crud from "@/services/crud"
 import type { AlunoCompleto, AlunoDTO, AlunoPayload } from "@/types/aluno"
 import type { Role } from "@/types/usuario"
@@ -217,6 +218,11 @@ interface AlunoFormProps {
 
 export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
   const router = useRouter()
+  const session = getSessionUser()
+  // Um ALUNO só pode visualizar o próprio registro — nunca edita, nunca vê o de
+  // outro aluno (o backend nem deixa: GET /api/alunos/{id} é ADMIN/PROFESSOR only).
+  const readOnly = session?.role === "ALUNO"
+
   const [activeTab, setActiveTab] = useState<TabId>("dados")
   const [loadStatus, setLoadStatus] = useState<"loading" | "error" | "ready">(
     mode === "edit" ? "loading" : "ready"
@@ -225,10 +231,12 @@ export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [existingUsuarioLogin, setExistingUsuarioLogin] = useState<string | null>(null)
   const [existingUsuarioId, setExistingUsuarioId] = useState<number | null>(null)
+  const [resolvedAlunoId, setResolvedAlunoId] = useState<number | null>(alunoId ?? null)
 
   const form = useForm<AlunoFormValues>({
     resolver: zodResolver(alunoFormSchema),
     defaultValues: emptyValues,
+    disabled: readOnly,
   })
   const {
     formState: { errors },
@@ -237,16 +245,29 @@ export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
   const tabHasError = (tabId: TabId) => tabFields[tabId].some((field) => Boolean(errors[field]))
 
   useEffect(() => {
-    if (mode !== "edit" || !alunoId) return
+    // ALUNO não cria aluno (backend restringe criar/editar a ADMIN) — não deixa
+    // nem entrar no formulário de criação mesmo digitando a URL direto.
+    if (readOnly && mode === "create") {
+      router.replace("/dashboard/aluno")
+    }
+  }, [readOnly, mode, router])
+
+  useEffect(() => {
+    if (mode !== "edit") return
+    if (!readOnly && !alunoId) return
     let cancelled = false
 
-    crud
-      .buscarPorId<AlunoDTO>(ENTIDADE, alunoId)
+    const request = readOnly
+      ? crud.buscarLogado<AlunoDTO>(ENTIDADE)
+      : crud.buscarPorId<AlunoDTO>(ENTIDADE, alunoId!)
+
+    request
       .then((aluno) => {
         if (cancelled) return
         form.reset(mapAlunoToForm(aluno))
         setExistingUsuarioLogin(aluno.usuarioLogin)
         setExistingUsuarioId(aluno.usuarioID)
+        setResolvedAlunoId(aluno.id)
         setLoadStatus("ready")
       })
       .catch((error) => {
@@ -258,7 +279,7 @@ export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
     return () => {
       cancelled = true
     }
-  }, [mode, alunoId, form])
+  }, [mode, alunoId, readOnly, form])
 
   const availableTabs = tabs.filter((tab) => tab.id !== "historico" || mode === "edit")
 
@@ -343,32 +364,34 @@ export default function AlunoForm({ mode, alunoId }: AlunoFormProps) {
           <CardContent className="py-6">
             {activeTab === "dados" && <DadosPessoais />}
             {activeTab === "endereco" && <Endereco />}
-            {activeTab === "contato" && <Contato />}
+            {activeTab === "contato" && <Contato readOnly={readOnly} />}
             {activeTab === "usuario" && <Usuario existingLogin={existingUsuarioLogin} />}
-            {activeTab === "historico" && mode === "edit" && alunoId && (
-              <HistoricoEscolarPage alunoId={alunoId} />
+            {activeTab === "historico" && mode === "edit" && resolvedAlunoId && (
+              <HistoricoEscolarPage alunoId={resolvedAlunoId} readOnly={readOnly} />
             )}
           </CardContent>
         </Card>
 
         <div className="flex items-center justify-end gap-3">
-          {Object.keys(errors).length > 0 && (
+          {!readOnly && Object.keys(errors).length > 0 && (
             <p className="text-sm text-destructive" role="alert">
               Existem campos obrigatórios ou inválidos — verifique as abas marcadas.
             </p>
           )}
-          {saveError && (
+          {!readOnly && saveError && (
             <p className="text-sm text-destructive" role="alert">
               {saveError}
             </p>
           )}
           <Button type="button" variant="outline" onClick={() => router.push("/dashboard/aluno")}>
-            Cancelar
+            {readOnly ? "Voltar" : "Cancelar"}
           </Button>
-          <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-            Salvar
-          </Button>
+          {!readOnly && (
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
+              Salvar
+            </Button>
+          )}
         </div>
       </form>
     </FormProvider>

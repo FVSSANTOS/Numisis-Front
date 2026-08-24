@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Check, Loader2, Plus } from "lucide-react"
+import { Check, Loader2, Minus, Plus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/ui/data-table"
@@ -188,6 +188,16 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
           const linha = row.original
           return (
             <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                aria-label={`Remover falta de ${linha.alunoNome}`}
+                disabled={linha.saving || linha.faltas === 0}
+                onClick={() => salvar(linha, { faltas: linha.faltas - 1 })}
+              >
+                <Minus />
+              </Button>
               <span className="w-6 text-right tabular-nums">{linha.faltas}</span>
               <Button
                 type="button"

@@ -28,9 +28,14 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import { getSessionUser } from "@/lib/session"
 import { logout } from "@/services/authService"
+import type { Role } from "@/types/usuario"
 
-const menuItems = [
+// Sem `roles` = visível pra qualquer role autenticada. Espelha exatamente o que
+// cada role consegue acessar no SecurityConfig do backend — se a permissão
+// mudar lá, ajuste aqui também.
+const menuItems: { title: string; href: string; icon: typeof LayoutDashboard; roles?: Role[] }[] = [
   {
     title: "Dashboard",
     href: "/dashboard",
@@ -40,31 +45,40 @@ const menuItems = [
     title: "Alunos",
     href: "/dashboard/aluno",
     icon: Users,
+    // PROFESSOR não tem mais nenhum acesso a /api/alunos/** (nem listar, nem /me).
+    roles: ["ADMIN", "ALUNO"],
   },
   {
     title: "Professores",
     href: "/dashboard/professor",
     icon: GraduationCap,
+    // ALUNO não tem acesso a /api/professores/** (nem /me, que é PROFESSOR only).
+    roles: ["ADMIN", "PROFESSOR"],
   },
   {
     title: "Disciplinas",
     href: "/dashboard/disciplina",
     icon: BookMarked,
+    roles: ["ADMIN"],
   },
   {
     title: "Cursos",
     href: "/dashboard/curso",
     icon: BookOpen,
+    roles: ["ADMIN"],
   },
   {
     title: "Matrículas",
     href: "/dashboard/matricula",
     icon: ClipboardCheck,
+    roles: ["ADMIN"],
   },
   {
     title: "Turmas",
     href: "/dashboard/turma",
     icon: CalendarDays,
+    // Todo mundo tem pelo menos GET /api/turmas/me (ALUNO só lista, não abre detalhe).
+    roles: ["ADMIN", "PROFESSOR", "ALUNO"],
   },
   {
     title: "Configurações",
@@ -75,6 +89,10 @@ const menuItems = [
 
 export function AppSidebar() {
   const pathname = usePathname()
+  const session = getSessionUser()
+  const visibleItems = menuItems.filter(
+    (item) => !item.roles || (session && item.roles.includes(session.role))
+  )
 
   return (
     <Sidebar collapsible="icon" variant="floating">
@@ -101,7 +119,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Navegação</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {menuItems.map((item) => (
+              {visibleItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
                     isActive={pathname === item.href}

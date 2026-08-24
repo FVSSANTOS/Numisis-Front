@@ -58,7 +58,13 @@ function StatusBadge({ status }: { status: StatusHistorico }) {
 
 const ENTIDADE = "historicos-disciplinas"
 
-export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
+export default function HistoricoEscolarPage({
+  alunoId,
+  readOnly = false,
+}: {
+  alunoId: number
+  readOnly?: boolean
+}) {
   const [historico, setHistorico] = useState<HistoricoDisciplina[]>([])
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading")
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -71,8 +77,13 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
   const [submitting, setSubmitting] = useState(false)
 
   const fetchHistorico = useCallback(() => {
-    crud
-      .listarPaginado<HistoricoDisciplina>(`${ENTIDADE}/aluno/${alunoId}`, { size: 100 })
+    // ALUNO não tem permissão pra .../aluno/{id} (aceitaria qualquer id) — usa o
+    // .../me, que resolve o próprio aluno via JWT.
+    const request = readOnly
+      ? crud.listarPaginado<HistoricoDisciplina>(`${ENTIDADE}/me`, { size: 100 })
+      : crud.listarPaginado<HistoricoDisciplina>(`${ENTIDADE}/aluno/${alunoId}`, { size: 100 })
+
+    request
       .then((result) => {
         setHistorico(result.content)
         setErrorMessage(null)
@@ -82,7 +93,7 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
         setErrorMessage(error instanceof ApiError ? error.message : "Erro ao carregar histórico")
         setStatus("error")
       })
-  }, [alunoId])
+  }, [alunoId, readOnly])
 
   const reload = useCallback(() => {
     setStatus("loading")
@@ -94,11 +105,12 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
   }, [fetchHistorico])
 
   useEffect(() => {
+    if (readOnly) return
     crud
       .listarPaginado<Turma>("turmas", { size: 200 })
       .then((result) => setTurmas(result.content))
       .catch(() => setTurmas([]))
-  }, [])
+  }, [readOnly])
 
   const turmaOptions = useMemo(
     () =>
@@ -165,6 +177,13 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
         ),
       },
       {
+        id: "professor",
+        accessorKey: "professorNome",
+        header: "Professor",
+        meta: { label: "Professor" },
+        cell: ({ getValue }) => getValue<string | null>() || "—",
+      },
+      {
         id: "ano",
         accessorKey: "ano",
         header: "Ano",
@@ -204,57 +223,62 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
         meta: { label: "Situação" },
         cell: ({ row }) => <StatusBadge status={row.original.situacao} />,
       },
-      {
-        id: "actions",
-        header: "",
-        enableHiding: false,
-        enableGlobalFilter: false,
-        cell: ({ row }) => {
-          const registro = row.original
-          return (
-            <div onClick={(event) => event.stopPropagation()}>
-              <AlertDialog
-                open={deletingId === registro.id}
-                onOpenChange={(open) => setDeletingId(open ? registro.id : null)}
-              >
-                <AlertDialogTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Remover matrícula na turma"
-                    />
-                  }
-                >
-                  <Trash2 className="text-destructive" />
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Remover matrícula na turma</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Tem certeza que deseja remover este histórico
-                      {registro.disciplina ? ` de ${registro.disciplina}` : ""}? Essa ação não
-                      pode ser desfeita.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => handleDelete(registro.id)}>
-                      Remover
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          )
-        },
-      },
+      ...(readOnly
+        ? []
+        : [
+            {
+              id: "actions",
+              header: "",
+              enableHiding: false,
+              enableGlobalFilter: false,
+              cell: ({ row }: { row: { original: HistoricoDisciplina } }) => {
+                const registro = row.original
+                return (
+                  <div onClick={(event) => event.stopPropagation()}>
+                    <AlertDialog
+                      open={deletingId === registro.id}
+                      onOpenChange={(open) => setDeletingId(open ? registro.id : null)}
+                    >
+                      <AlertDialogTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Remover matrícula na turma"
+                          />
+                        }
+                      >
+                        <Trash2 className="text-destructive" />
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Remover matrícula na turma</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Tem certeza que deseja remover este histórico
+                            {registro.disciplina ? ` de ${registro.disciplina}` : ""}? Essa ação
+                            não pode ser desfeita.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => handleDelete(registro.id)}>
+                            Remover
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                )
+              },
+            } satisfies ColumnDef<HistoricoDisciplina>,
+          ]),
     ],
-    [deletingId, handleDelete]
+    [deletingId, handleDelete, readOnly]
   )
 
   return (
     <div className="flex flex-col gap-6">
+      {!readOnly && (
       <div className="flex flex-col gap-3 rounded-lg border border-dashed p-4">
         <div>
           <h3 className="text-sm font-semibold">Matricular em turma</h3>
@@ -316,6 +340,7 @@ export default function HistoricoEscolarPage({ alunoId }: { alunoId: number }) {
           </p>
         )}
       </div>
+      )}
 
       {status === "loading" && (
         <div className="flex flex-col gap-2">

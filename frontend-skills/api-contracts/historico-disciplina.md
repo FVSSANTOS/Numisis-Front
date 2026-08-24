@@ -27,6 +27,7 @@ Todos os métodos usam o envelope `AuthResponse<T>`.
 | `alunoId` | number \| `null` | campo derivado (getter `@Transient`, não é coluna) — id do aluno do histórico. **Vem preenchido já na resposta de `criar`/`atualizar`** (só depende do `id` que já veio no corpo) |
 | `alunoNome` | string \| `null` | campo derivado — nome do aluno (`aluno.nome`). Vem `null` na resposta de `criar`/`atualizar` recém-feito (ver nota abaixo) |
 | `disciplina` | string \| `null` | campo derivado (getter `@Transient`, não é coluna no banco) — nome da disciplina da turma, resolvido via `turma.getDisciplinaNome()`. `null` se o histórico não tiver `turma`, a turma não tiver `disciplina` vinculada, ou a resposta for de um `criar`/`atualizar` recém-feito (ver nota abaixo) |
+| `professorNome` | string \| `null` | campo derivado, mesmo padrão de `disciplina` — nome do professor da turma, resolvido via `turma.getProfessorNome()`. Mesmas ressalvas: `null` sem `turma`/`professor` vinculado, ou na resposta de `criar`/`atualizar` recém-feito |
 
 `ano`/`semestre` eram redundantes com os mesmos campos em `Turma` — uma turma já representa um ano+semestre específico, então o histórico de um aluno numa turma sempre tem o mesmo ano/semestre da turma. Removi as colunas duplicadas de `historico_disciplina`; `ano`/`semestre` continuam aparecendo no JSON (mesmo nome, mesmo tipo), só que agora são sempre iguais aos da `Turma` associada, nunca dessincronizam.
 
@@ -91,7 +92,7 @@ Retorno: `200 OK`
   "message": "Históricos da turma retornados com sucesso!",
   "dado": {
     "content": [
-      { "id": 1, "nota": null, "faltas": 0, "situacao": "EM_ANDAMENTO", "ano": 2026, "semestre": 1, "disciplina": "Cálculo I", "alunoId": 2, "alunoNome": "Fulano" }
+      { "id": 1, "nota": null, "faltas": 0, "situacao": "EM_ANDAMENTO", "ano": 2026, "semestre": 1, "disciplina": "Cálculo I", "professorNome": "Ciclano", "alunoId": 2, "alunoNome": "Fulano" }
     ],
     "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
   }

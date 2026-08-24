@@ -51,8 +51,9 @@ Retorno: `200 OK`
 | `dadosBancarios` | objeto `DadosBancarios` \| `null` | ver [dados-bancarios.md](dados-bancarios.md) |
 | `turmas` | `Turma[]` | turmas lecionadas pelo professor — ver [turma.md](turma.md) (lembrando que cada `Turma` tem `disciplina`/`professor` write-only, ocultos na resposta) |
 | `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado — a senha (hash) **não** é exposta aqui |
+| `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`). Use este campo para casar o usuário logado com o `Professor` correspondente — ainda assim, prefira `GET /api/professores/me` (abaixo) em vez de listar tudo e filtrar no cliente |
 
-Não inclui `dataCadastro` nem o objeto `Usuario` completo (só `usuarioLogin`).
+Não inclui `dataCadastro` nem o objeto `Usuario` completo (só `usuarioLogin`/`usuarioID`).
 
 ---
 
@@ -65,6 +66,22 @@ Retorno: `200 OK`
 ```json
 { "message": "Professor encontrado com sucesso", "dado": { /* ProfessorDTO */ } }
 ```
+
+---
+
+## Buscar o professor logado
+
+`GET /api/professores/me`
+
+Resolve o `Professor` a partir do `Usuario` autenticado no JWT (não recebe `id`/`usuarioId` como parâmetro — evita que um cliente consulte o registro de outro usuário). Mesmas roles de acesso do restante do controller (`ADMIN` ou `PROFESSOR`, via `SecurityConfig`, sem `@PreAuthorize` granular).
+
+Retorno: `200 OK`
+
+```json
+{ "message": "Professor encontrado com sucesso", "dado": { /* ProfessorDTO */ } }
+```
+
+Se o `Usuario` logado não tiver `Professor` vinculado (ex.: um `ADMIN` chamando essa rota), o resultado observado é **500** (mesmo padrão de "não encontrado" mascarado por `catch (Exception e)` que já existe no restante deste controller — ver seção "Observações" abaixo), não 404.
 
 ---
 

@@ -7,6 +7,7 @@ export interface HistoricoDisciplina {
   ano: number | null
   semestre: number | null
   disciplina: string | null
+  professorNome: string | null
   alunoId: number | null
   alunoNome: string | null
   situacao: StatusHistorico

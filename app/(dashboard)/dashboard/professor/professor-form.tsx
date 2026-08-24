@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/lib/http"
+import { getSessionUser } from "@/lib/session"
 import * as crud from "@/services/crud"
 import type { ProfessorCompleto, ProfessorDTO, ProfessorPayload } from "@/types/professor"
 import type { Turma } from "@/types/turma"
@@ -203,6 +204,12 @@ interface ProfessorFormProps {
 
 export default function ProfessorForm({ mode, professorId }: ProfessorFormProps) {
   const router = useRouter()
+  const session = getSessionUser()
+  // Um PROFESSOR só pode visualizar o próprio registro — nunca edita, nunca vê
+  // o de outro professor (o backend nem deixa: GET /api/professores/{id} é
+  // ADMIN only).
+  const readOnly = session?.role === "PROFESSOR"
+
   const [activeTab, setActiveTab] = useState<TabId>("dados")
   const [loadStatus, setLoadStatus] = useState<"loading" | "error" | "ready">(
     mode === "edit" ? "loading" : "ready"
@@ -216,6 +223,7 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
   const form = useForm<ProfessorFormValues>({
     resolver: zodResolver(professorFormSchema),
     defaultValues: emptyValues,
+    disabled: readOnly,
   })
   const {
     formState: { errors },
@@ -226,11 +234,23 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
   const availableTabs = tabs.filter((tab) => tab.id !== "turmas" || mode === "edit")
 
   useEffect(() => {
-    if (mode !== "edit" || !professorId) return
+    // PROFESSOR não cria professor (backend restringe criar/editar a ADMIN) —
+    // não deixa nem entrar no formulário de criação mesmo digitando a URL direto.
+    if (readOnly && mode === "create") {
+      router.replace("/dashboard/professor")
+    }
+  }, [readOnly, mode, router])
+
+  useEffect(() => {
+    if (mode !== "edit") return
+    if (!readOnly && !professorId) return
     let cancelled = false
 
-    crud
-      .buscarPorId<ProfessorDTO>(ENTIDADE, professorId)
+    const request = readOnly
+      ? crud.buscarLogado<ProfessorDTO>(ENTIDADE)
+      : crud.buscarPorId<ProfessorDTO>(ENTIDADE, professorId!)
+
+    request
       .then((professor) => {
         if (cancelled) return
         form.reset(mapProfessorToForm(professor))
@@ -248,7 +268,7 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
     return () => {
       cancelled = true
     }
-  }, [mode, professorId, form])
+  }, [mode, professorId, readOnly, form])
 
   const onSubmit = async (values: ProfessorFormValues) => {
     setSaveError(null)
@@ -334,7 +354,7 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
           <CardContent className="py-6">
             {activeTab === "dados" && <DadosPessoais />}
             {activeTab === "endereco" && <Endereco />}
-            {activeTab === "contato" && <Contato />}
+            {activeTab === "contato" && <Contato readOnly={readOnly} />}
             {activeTab === "bancarios" && <DadosBancarios />}
             {activeTab === "usuario" && <Usuario existingLogin={existingUsuarioLogin} />}
             {activeTab === "turmas" && mode === "edit" && <TurmasPage turmas={turmas} />}
@@ -342,12 +362,12 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
         </Card>
 
         <div className="flex items-center justify-end gap-3">
-          {Object.keys(errors).length > 0 && (
+          {!readOnly && Object.keys(errors).length > 0 && (
             <p className="text-sm text-destructive" role="alert">
               Existem campos obrigatórios ou inválidos — verifique as abas marcadas.
             </p>
           )}
-          {saveError && (
+          {!readOnly && saveError && (
             <p className="text-sm text-destructive" role="alert">
               {saveError}
             </p>
@@ -357,12 +377,14 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
             variant="outline"
             onClick={() => router.push("/dashboard/professor")}
           >
-            Cancelar
+            {readOnly ? "Voltar" : "Cancelar"}
           </Button>
-          <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-            Salvar
-          </Button>
+          {!readOnly && (
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
+              Salvar
+            </Button>
+          )}
         </div>
       </form>
     </FormProvider>

@@ -16,6 +16,14 @@ export async function listarPaginado<T>(
   return data.dado
 }
 
+export async function listarPorPessoaPaginado<T>(
+  entidade: string,
+  params: ListarParams = {}
+): Promise<PageResponse<T>> {
+  const { data } = await api.get<AuthResponse<PageResponse<T>>>(`/api/${entidade}/pessoa`, { params })
+  return data.dado
+}
+
 /** Listagem sem paginação. Toda entidade responde no envelope AuthResponse<T[]>. */
 export async function listarTodos<T>(entidade: string): Promise<T[]> {
   const { data } = await api.get<AuthResponse<T[]>>(`/api/${entidade}`)
@@ -24,6 +32,12 @@ export async function listarTodos<T>(entidade: string): Promise<T[]> {
 
 export async function buscarPorId<T>(entidade: string, id: number): Promise<T> {
   const { data } = await api.get<AuthResponse<T>>(`/api/${entidade}/${id}`)
+  return data.dado
+}
+
+/** Busca o registro do usuário logado (rota .../me, resolvida pelo backend via JWT). */
+export async function buscarLogado<T>(entidade: string): Promise<T> {
+  const { data } = await api.get<AuthResponse<T>>(`/api/${entidade}/me`)
   return data.dado
 }
 

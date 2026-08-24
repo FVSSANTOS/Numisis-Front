@@ -22,6 +22,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { ApiError } from "@/lib/http"
+import { getSessionUser } from "@/lib/session"
 import * as crud from "@/services/crud"
 import type { ProfessorDTO } from "@/types/professor"
 
@@ -30,6 +31,11 @@ const PAGE_SIZE = 10
 
 export default function ProfessoresListPage() {
   const router = useRouter()
+  const session = getSessionUser()
+  // PROFESSOR só pode ver o próprio registro (GET /api/professores/me) — não
+  // tem permissão pra listar/gerenciar os demais professores.
+  const isProfessor = session?.role === "PROFESSOR"
+
   const [professores, setProfessores] = useState<ProfessorDTO[]>([])
   const [page, setPage] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
@@ -37,21 +43,43 @@ export default function ProfessoresListPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
-  const fetchPage = useCallback((targetPage: number) => {
-    crud
-      .listarPaginado<ProfessorDTO>(ENTIDADE, { page: targetPage, size: PAGE_SIZE })
-      .then((result) => {
-        setProfessores(result.content)
-        setTotalPages(result.totalPages)
-        setPage(result.page)
-        setErrorMessage(null)
-        setStatus("ready")
-      })
-      .catch((error) => {
-        setErrorMessage(error instanceof ApiError ? error.message : "Erro ao carregar professores")
-        setStatus("error")
-      })
-  }, [])
+  const fetchPage = useCallback(
+    (targetPage: number) => {
+      if (isProfessor) {
+        crud
+          .buscarLogado<ProfessorDTO>(ENTIDADE)
+          .then((professor) => {
+            setProfessores([professor])
+            setTotalPages(1)
+            setPage(0)
+            setErrorMessage(null)
+            setStatus("ready")
+          })
+          .catch((error) => {
+            setErrorMessage(
+              error instanceof ApiError ? error.message : "Erro ao carregar seus dados"
+            )
+            setStatus("error")
+          })
+        return
+      }
+
+      crud
+        .listarPaginado<ProfessorDTO>(ENTIDADE, { page: targetPage, size: PAGE_SIZE })
+        .then((result) => {
+          setProfessores(result.content)
+          setTotalPages(result.totalPages)
+          setPage(result.page)
+          setErrorMessage(null)
+          setStatus("ready")
+        })
+        .catch((error) => {
+          setErrorMessage(error instanceof ApiError ? error.message : "Erro ao carregar professores")
+          setStatus("error")
+        })
+    },
+    [isProfessor]
+  )
 
   const reload = useCallback(
     (targetPage: number) => {
@@ -107,52 +135,56 @@ export default function ProfessoresListPage() {
         meta: { label: "Carga Horária" },
         cell: ({ getValue }) => getValue<string>() || "—",
       },
-      {
-        id: "actions",
-        header: "",
-        enableHiding: false,
-        enableGlobalFilter: false,
-        cell: ({ row }) => {
-          const professor = row.original
-          return (
-            <div onClick={(event) => event.stopPropagation()}>
-              <AlertDialog
-                open={deletingId === professor.id}
-                onOpenChange={(open) => setDeletingId(open ? professor.id : null)}
-              >
-                <AlertDialogTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Excluir ${professor.nome}`}
-                    />
-                  }
-                >
-                  <Trash2 className="text-destructive" />
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Excluir professor</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Tem certeza que deseja excluir {professor.nome}? Essa ação não
-                      pode ser desfeita.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => handleDelete(professor.id)}>
-                      Excluir
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          )
-        },
-      },
+      ...(isProfessor
+        ? []
+        : [
+            {
+              id: "actions",
+              header: "",
+              enableHiding: false,
+              enableGlobalFilter: false,
+              cell: ({ row }: { row: { original: ProfessorDTO } }) => {
+                const professor = row.original
+                return (
+                  <div onClick={(event) => event.stopPropagation()}>
+                    <AlertDialog
+                      open={deletingId === professor.id}
+                      onOpenChange={(open) => setDeletingId(open ? professor.id : null)}
+                    >
+                      <AlertDialogTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Excluir ${professor.nome}`}
+                          />
+                        }
+                      >
+                        <Trash2 className="text-destructive" />
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Excluir professor</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Tem certeza que deseja excluir {professor.nome}? Essa ação não
+                            pode ser desfeita.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => handleDelete(professor.id)}>
+                            Excluir
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                )
+              },
+            } satisfies ColumnDef<ProfessorDTO>,
+          ]),
     ],
-    [deletingId, handleDelete]
+    [deletingId, handleDelete, isProfessor]
   )
 
   return (
@@ -161,13 +193,15 @@ export default function ProfessoresListPage() {
         <div>
           <h2 className="text-sm font-semibold">Professores</h2>
           <p className="text-xs text-muted-foreground">
-            Gerencie os professores da escola.
+            {isProfessor ? "Seus dados." : "Gerencie os professores da escola."}
           </p>
         </div>
-        <Button nativeButton={false} render={<Link href="/dashboard/professor/novo" />}>
-          <Plus />
-          Novo professor
-        </Button>
+        {!isProfessor && (
+          <Button nativeButton={false} render={<Link href="/dashboard/professor/novo" />}>
+            <Plus />
+            Novo professor
+          </Button>
+        )}
       </div>
 
       <div className="p-4">
@@ -198,24 +232,26 @@ export default function ProfessoresListPage() {
               onRowClick={(professor) => router.push(`/dashboard/professor/${professor.id}`)}
             />
 
-            <div className="flex items-center justify-end gap-2 pt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page === 0}
-                onClick={() => reload(page - 1)}
-              >
-                Anterior
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page + 1 >= totalPages}
-                onClick={() => reload(page + 1)}
-              >
-                Próxima
-              </Button>
-            </div>
+            {!isProfessor && (
+              <div className="flex items-center justify-end gap-2 pt-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page === 0}
+                  onClick={() => reload(page - 1)}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page + 1 >= totalPages}
+                  onClick={() => reload(page + 1)}
+                >
+                  Próxima
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>

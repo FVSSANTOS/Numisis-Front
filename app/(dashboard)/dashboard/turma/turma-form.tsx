@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { ApiError } from "@/lib/http"
+import { getSessionUser } from "@/lib/session"
 import * as crud from "@/services/crud"
 import type { DisciplinaDTO } from "@/types/disciplina"
 import type { ProfessorDTO } from "@/types/professor"
@@ -88,12 +89,18 @@ interface TurmaFormProps {
 
 export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
   const router = useRouter()
+  const session = getSessionUser()
+  // PROFESSOR só pode abrir turmas que já leciona (o backend garante isso em
+  // GET /api/turmas/{id}), e só pra visualizar — quem edita/exclui turma é ADMIN.
+  const readOnly = session?.role === "PROFESSOR"
+
   const [activeTab, setActiveTab] = useState<TabId>("dados")
   const [loadStatus, setLoadStatus] = useState<"loading" | "error" | "ready">(
     mode === "edit" ? "loading" : "ready"
   )
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [turmaAtual, setTurmaAtual] = useState<Turma | null>(null)
 
   const [disciplinas, setDisciplinas] = useState<DisciplinaDTO[]>([])
   const [professores, setProfessores] = useState<ProfessorDTO[]>([])
@@ -113,6 +120,19 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
   const availableTabs = tabs.filter((tab) => tab.id !== "alunos" || mode === "edit")
 
   useEffect(() => {
+    // PROFESSOR não pode criar turma — nem entra no formulário de criação
+    // digitando a URL direto.
+    if (readOnly && mode === "create") {
+      router.replace("/dashboard/turma")
+    }
+  }, [readOnly, mode, router])
+
+  useEffect(() => {
+    // Essas listas só alimentam os comboboxes de "trocar disciplina/professor" —
+    // PROFESSOR não edita a turma, e GET /api/disciplinas e /api/professores são
+    // ADMIN only, então nem vale a pena chamar (só ia dar 403).
+    if (readOnly) return
+
     crud
       .listarPaginado<DisciplinaDTO>("disciplinas", { size: 200 })
       .then((result) => setDisciplinas(result.content))
@@ -122,7 +142,7 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
       .listarPaginado<ProfessorDTO>("professores", { size: 200 })
       .then((result) => setProfessores(result.content))
       .catch(() => setProfessores([]))
-  }, [])
+  }, [readOnly])
 
   useEffect(() => {
     if (mode !== "edit" || !turmaId) return
@@ -133,6 +153,7 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
       .then((turma) => {
         if (cancelled) return
         form.reset(mapTurmaToForm(turma))
+        setTurmaAtual(turma)
         setLoadStatus("ready")
       })
       .catch((error) => {
@@ -211,7 +232,29 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
             ))}
           </div>
           <CardContent className="py-6">
-            {activeTab === "dados" && (
+            {activeTab === "dados" && readOnly && (
+              <div className="grid grid-cols-12 gap-x-4 gap-y-5">
+                {[
+                  { label: "Disciplina", value: turmaAtual?.disciplinaNome ?? "—" },
+                  { label: "Professor", value: turmaAtual?.professorNome ?? "—" },
+                  { label: "Ano", value: turmaAtual?.ano ?? "—" },
+                  { label: "Semestre", value: turmaAtual ? `${turmaAtual.semestre}º` : "—" },
+                  { label: "Sala", value: turmaAtual?.sala ?? "—" },
+                  {
+                    label: "Horário",
+                    value: turmaAtual
+                      ? `${turmaAtual.horarioInicio} - ${turmaAtual.horarioTermino}`
+                      : "—",
+                  },
+                ].map(({ label, value }) => (
+                  <div key={label} className="col-span-12 md:col-span-6">
+                    <Label className="mb-1.5">{label}</Label>
+                    <p className="text-sm">{value}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            {activeTab === "dados" && !readOnly && (
               <div className="grid grid-cols-12 gap-x-4 gap-y-5">
                 <div className="col-span-12 md:col-span-6">
                   <Label htmlFor="disciplinaId" className="mb-1.5">
@@ -323,18 +366,20 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
         </Card>
 
         <div className="flex items-center justify-end gap-3">
-          {saveError && (
+          {!readOnly && saveError && (
             <p className="text-sm text-destructive" role="alert">
               {saveError}
             </p>
           )}
           <Button type="button" variant="outline" onClick={() => router.push("/dashboard/turma")}>
-            Cancelar
+            {readOnly ? "Voltar" : "Cancelar"}
           </Button>
-          <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
-            Salvar
-          </Button>
+          {!readOnly && (
+            <Button type="submit" disabled={form.formState.isSubmitting}>
+              {form.formState.isSubmitting && <Loader2 className="animate-spin" />}
+              Salvar
+            </Button>
+          )}
         </div>
       </form>
     </FormProvider>

@@ -22,6 +22,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { ApiError } from "@/lib/http"
+import { getSessionUser } from "@/lib/session"
 import * as crud from "@/services/crud"
 import type { AlunoDTO } from "@/types/aluno"
 
@@ -30,6 +31,11 @@ const PAGE_SIZE = 10
 
 export default function AlunosListPage() {
   const router = useRouter()
+  const session = getSessionUser()
+  // ALUNO só pode ver o próprio registro (GET /api/alunos/me) — não tem
+  // permissão pra listar/gerenciar os demais alunos.
+  const isAluno = session?.role === "ALUNO"
+
   const [alunos, setAlunos] = useState<AlunoDTO[]>([])
   const [page, setPage] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
@@ -37,21 +43,41 @@ export default function AlunosListPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
-  const fetchPage = useCallback((targetPage: number) => {
-    crud
-      .listarPaginado<AlunoDTO>(ENTIDADE, { page: targetPage, size: PAGE_SIZE })
-      .then((result) => {
-        setAlunos(result.content)
-        setTotalPages(result.totalPages)
-        setPage(result.page)
-        setErrorMessage(null)
-        setStatus("ready")
-      })
-      .catch((error) => {
-        setErrorMessage(error instanceof ApiError ? error.message : "Erro ao carregar alunos")
-        setStatus("error")
-      })
-  }, [])
+  const fetchPage = useCallback(
+    (targetPage: number) => {
+      if (isAluno) {
+        crud
+          .buscarLogado<AlunoDTO>(ENTIDADE)
+          .then((aluno) => {
+            setAlunos([aluno])
+            setTotalPages(1)
+            setPage(0)
+            setErrorMessage(null)
+            setStatus("ready")
+          })
+          .catch((error) => {
+            setErrorMessage(error instanceof ApiError ? error.message : "Erro ao carregar seus dados")
+            setStatus("error")
+          })
+        return
+      }
+
+      crud
+        .listarPaginado<AlunoDTO>(ENTIDADE, { page: targetPage, size: PAGE_SIZE })
+        .then((result) => {
+          setAlunos(result.content)
+          setTotalPages(result.totalPages)
+          setPage(result.page)
+          setErrorMessage(null)
+          setStatus("ready")
+        })
+        .catch((error) => {
+          setErrorMessage(error instanceof ApiError ? error.message : "Erro ao carregar alunos")
+          setStatus("error")
+        })
+    },
+    [isAluno]
+  )
 
   const reload = useCallback(
     (targetPage: number) => {
@@ -108,48 +134,56 @@ export default function AlunosListPage() {
         meta: { label: "Telefone" },
         cell: ({ getValue }) => getValue<string>() || "—",
       },
-      {
-        id: "actions",
-        header: "",
-        enableHiding: false,
-        enableGlobalFilter: false,
-        cell: ({ row }) => {
-          const aluno = row.original
-          return (
-            <div onClick={(event) => event.stopPropagation()}>
-              <AlertDialog
-                open={deletingId === aluno.id}
-                onOpenChange={(open) => setDeletingId(open ? aluno.id : null)}
-              >
-                <AlertDialogTrigger
-                  render={
-                    <Button variant="ghost" size="icon-sm" aria-label={`Excluir ${aluno.nome}`} />
-                  }
-                >
-                  <Trash2 className="text-destructive" />
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Excluir aluno</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Tem certeza que deseja excluir {aluno.nome}? Essa ação não pode ser
-                      desfeita.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => handleDelete(aluno.id)}>
-                      Excluir
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          )
-        },
-      },
+      ...(isAluno
+        ? []
+        : [
+            {
+              id: "actions",
+              header: "",
+              enableHiding: false,
+              enableGlobalFilter: false,
+              cell: ({ row }: { row: { original: AlunoDTO } }) => {
+                const aluno = row.original
+                return (
+                  <div onClick={(event) => event.stopPropagation()}>
+                    <AlertDialog
+                      open={deletingId === aluno.id}
+                      onOpenChange={(open) => setDeletingId(open ? aluno.id : null)}
+                    >
+                      <AlertDialogTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Excluir ${aluno.nome}`}
+                          />
+                        }
+                      >
+                        <Trash2 className="text-destructive" />
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Excluir aluno</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Tem certeza que deseja excluir {aluno.nome}? Essa ação não pode ser
+                            desfeita.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => handleDelete(aluno.id)}>
+                            Excluir
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                )
+              },
+            } satisfies ColumnDef<AlunoDTO>,
+          ]),
     ],
-    [deletingId, handleDelete]
+    [deletingId, handleDelete, isAluno]
   )
 
   return (
@@ -158,13 +192,15 @@ export default function AlunosListPage() {
         <div>
           <h2 className="text-sm font-semibold">Alunos</h2>
           <p className="text-xs text-muted-foreground">
-            Gerencie os alunos matriculados na escola.
+            {isAluno ? "Seus dados." : "Gerencie os alunos matriculados na escola."}
           </p>
         </div>
-        <Button nativeButton={false} render={<Link href="/dashboard/aluno/novo" />}>
-          <Plus />
-          Novo aluno
-        </Button>
+        {!isAluno && (
+          <Button nativeButton={false} render={<Link href="/dashboard/aluno/novo" />}>
+            <Plus />
+            Novo aluno
+          </Button>
+        )}
       </div>
 
       <div className="p-4">
@@ -195,24 +231,26 @@ export default function AlunosListPage() {
               onRowClick={(aluno) => router.push(`/dashboard/aluno/${aluno.id}`)}
             />
 
-            <div className="flex items-center justify-end gap-2 pt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page === 0}
-                onClick={() => reload(page - 1)}
-              >
-                Anterior
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page + 1 >= totalPages}
-                onClick={() => reload(page + 1)}
-              >
-                Próxima
-              </Button>
-            </div>
+            {!isAluno && (
+              <div className="flex items-center justify-end gap-2 pt-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page === 0}
+                  onClick={() => reload(page - 1)}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page + 1 >= totalPages}
+                  onClick={() => reload(page + 1)}
+                >
+                  Próxima
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>

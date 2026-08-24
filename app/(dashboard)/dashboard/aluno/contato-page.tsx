@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { AlunoFormValues } from "./aluno-form"
 
-export default function Contato() {
+export default function Contato({ readOnly = false }: { readOnly?: boolean }) {
   const {
     register,
     control,
@@ -38,15 +38,17 @@ export default function Contato() {
       <div className="flex flex-col gap-4 border-t pt-5">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold">Telefones</h3>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => append({ numero: "", tipo: "" })}
-          >
-            <Plus />
-            Adicionar telefone
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => append({ numero: "", tipo: "" })}
+            >
+              <Plus />
+              Adicionar telefone
+            </Button>
+          )}
         </div>
 
         {fields.length === 0 && (
@@ -87,17 +89,19 @@ export default function Contato() {
               )}
             </div>
 
-            <div className="col-span-1 flex items-end justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Remover telefone"
-                onClick={() => remove(index)}
-              >
-                <Trash2 className="text-destructive" />
-              </Button>
-            </div>
+            {!readOnly && (
+              <div className="col-span-1 flex items-end justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Remover telefone"
+                  onClick={() => remove(index)}
+                >
+                  <Trash2 className="text-destructive" />
+                </Button>
+              </div>
+            )}
           </div>
         ))}
       </div>

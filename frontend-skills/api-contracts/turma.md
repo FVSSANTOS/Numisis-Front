@@ -38,7 +38,7 @@ Envie `{ "disciplina": { "id": ... }, "professor": { "id": ... } }` no `POST`/`P
 
 `GET /api/turmas`
 
-Query params de paginação: `page`, `size`, `sort`.
+Query params de paginação: `page`, `size`, `sort`. Exige `ADMIN` ou `PROFESSOR` (`ALUNO` não acessa esta rota).
 
 Retorno: `200 OK`
 
@@ -51,6 +51,32 @@ Retorno: `200 OK`
   }
 }
 ```
+
+---
+
+## Listar as turmas do usuário logado
+
+`GET /api/turmas/me`
+
+Query params de paginação: `page`, `size`, `sort`. Acessível por `ADMIN`, `PROFESSOR` e `ALUNO` (única rota de `/api/turmas/**` liberada pra `ALUNO`).
+
+Resolve o `Professor`/`Aluno` a partir do `Usuario` do JWT (mesmo mecanismo de `GET /api/professores/me`/`GET /api/alunos/me` — nunca aceita um id vindo do cliente) e reaproveita a mesma query de `Listar por pessoa` abaixo: turmas onde `professor.id = meuId` **ou** onde existe um `HistoricoDisciplina` ligando `aluno.id = meuId` à turma. Um `PROFESSOR` vê as turmas que leciona; um `ALUNO` vê as turmas em que tem histórico.
+
+Retorno: `200 OK`, mesmo formato de `Listar` acima (paginado).
+
+Se o `Usuario` logado for `ADMIN` (sem `Professor`/`Aluno` vinculado), o resultado observado é **500** — mesmo padrão de "não encontrado" mascarado por `catch (Exception e)` do restante deste controller, não 404/lista vazia.
+
+---
+
+## Listar por pessoa
+
+`GET /api/turmas/pessoa/{pessoaId}`
+
+Query params de paginação: `page`, `size`, `sort`. Exige `ADMIN` ou `PROFESSOR` (mesma regra genérica de `/api/turmas/**`).
+
+Mesma query de `GET /api/turmas/me` acima, mas recebendo o id livremente por parâmetro — pensado pra uso administrativo (ex.: "ver as turmas deste professor/aluno específico" a partir de uma tela de admin), não pra um usuário comum consultar a si mesmo (nesse caso use `/me`, que não deixa trocar o id na URL). `pessoaId` é o `id` de `Professor` **ou** `Aluno` (ambos vêm da mesma sequência de `Pessoa`, herança `JOINED`).
+
+Retorno: `200 OK`, mesmo formato de `Listar` acima (paginado). Id inexistente retorna `200 OK` com `content: []` (mesmo padrão dos demais filtros de listagem da API, sem checagem de existência).
 
 ---
 
