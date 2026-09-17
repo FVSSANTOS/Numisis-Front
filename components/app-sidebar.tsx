@@ -37,7 +37,7 @@ import type { Role } from "@/types/usuario"
 // mudar lá, ajuste aqui também.
 const menuItems: { title: string; href: string; icon: typeof LayoutDashboard; roles?: Role[] }[] = [
   {
-    title: "Dashboard",
+    title: "Avisos",
     href: "/dashboard",
     icon: LayoutDashboard,
   },
