@@ -1,6 +1,6 @@
 # HistoricoDisciplina
 
-Registro de desempenho de um [Aluno](aluno.md) em uma [Turma](turma.md) (nota, faltas, situação).
+Registro de desempenho de um [Aluno](aluno.md) em uma [Turma](turma.md) (notas, faltas, situação).
 
 ## Endpoint Base
 
@@ -8,7 +8,17 @@ Registro de desempenho de um [Aluno](aluno.md) em uma [Turma](turma.md) (nota, f
 
 ## Autenticação e Permissões
 
-`SecurityConfig`: exige role `ADMIN`, `PROFESSOR` ou `ALUNO`.
+| Operação | `ADMIN` | `PROFESSOR` | `ALUNO` |
+|---|---|---|---|
+| `GET /` e `GET /aluno/{alunoId}` | sim | não (`403`) | não |
+| `GET /me` | não | não | sim |
+| `GET /turma/{turmaId}` | sim | só turmas que leciona | não |
+| `GET /{id}` | sim | só turmas que leciona | não |
+| `PUT /{id}` | sim | só turmas que leciona | não |
+| `GET /{id}/presencas` | sim | só turmas que leciona | só os próprios |
+| `POST` e `DELETE` | sim | não (`403`) | não |
+
+Registro ou turma que o usuário não pode acessar respondem `404`.
 
 Todos os métodos usam o envelope `AuthResponse<T>`.
 
@@ -17,8 +27,9 @@ Todos os métodos usam o envelope `AuthResponse<T>`.
 | Campo | Tipo | Descrição |
 |---|---|---|
 | `id` | number | |
-| `nota` | number | |
-| `faltas` | number | |
+| `nota1` | number \| `null` | primeira nota (coluna `nota_1`). `null` = não lançada |
+| `nota2` | number \| `null` | segunda nota (coluna `nota_2`). `null` = não lançada |
+| `faltas` | number | **somente leitura**: calculado a partir das [chamadas](chamada.md), incluindo as justificadas. Um valor enviado em `POST`/`PUT` é ignorado |
 | `ano` | number \| `null` | **não é mais coluna própria** — campo derivado (getter `@Transient`) de `turma.ano`. `null` se o histórico não tiver `turma` vinculada, **ou se a resposta for a de um `criar`/`atualizar` recém-feito** (ver nota abaixo) |
 | `semestre` | number \| `null` | idem, derivado de `turma.semestre` |
 | `situacao` | `"APROVADO" \| "REPROVADO" \| "EM_ANDAMENTO"` | enum `StatusHistorico` |
@@ -31,9 +42,11 @@ Todos os métodos usam o envelope `AuthResponse<T>`.
 
 `ano`/`semestre` eram redundantes com os mesmos campos em `Turma` — uma turma já representa um ano+semestre específico, então o histórico de um aluno numa turma sempre tem o mesmo ano/semestre da turma. Removi as colunas duplicadas de `historico_disciplina`; `ano`/`semestre` continuam aparecendo no JSON (mesmo nome, mesmo tipo), só que agora são sempre iguais aos da `Turma` associada, nunca dessincronizam.
 
-Para criar, envie `{ "aluno": { "id": ... }, "turma": { "id": ... }, "nota": ..., "faltas": ..., "situacao": "..." }` — isso vincula de verdade (`aluno`/`turma` usam `@JsonProperty(WRITE_ONLY)`, testado ponta a ponta). **Não envie `ano`/`semestre`**, eles não têm mais setter e são ignorados silenciosamente se enviados.
+Para criar, envie `{ "aluno": { "id": ... }, "turma": { "id": ... }, "nota1": ..., "nota2": ..., "situacao": "..." }` — isso vincula de verdade (`aluno`/`turma` usam `@JsonProperty(WRITE_ONLY)`, testado ponta a ponta). **Não envie `ano`/`semestre`**, eles não têm mais setter e são ignorados silenciosamente se enviados.
 
-⚠️ **`ano`, `semestre`, `disciplina` e `alunoNome` vêm `null` na resposta de `POST`/`PUT`, mesmo com o vínculo salvo corretamente.** Isso acontece porque, logo após salvar, os objetos `turma`/`aluno` em memória ainda são só o "esqueleto" que veio do corpo da requisição (`{ "id": ... }`, sem os demais campos carregados do banco) — os getters derivados navegam esses objetos e retornam `null`. `alunoId` é exceção: vem preenchido mesmo na resposta de `criar`/`atualizar`, porque só depende do `id` que já estava no esqueleto. Um `GET /api/historicos-disciplinas/{id}` (ou `listar`/`listar por aluno`/`listar por turma`) logo em seguida já traz todos os campos corretos, porque aí a entidade é recarregada do banco (com `JOIN FETCH` em `aluno`/`turma`, inclusive). Se o frontend precisa desses campos imediatamente após criar, faça um novo `GET` em vez de usar a resposta do `POST` diretamente.
+⚠️ **`ano`, `semestre`, `disciplina` e `alunoNome` vêm `null` na resposta de `POST`, mesmo com o vínculo salvo corretamente.** Isso acontece porque, logo após salvar, os objetos `turma`/`aluno` em memória ainda são só o "esqueleto" que veio do corpo da requisição (`{ "id": ... }`, sem os demais campos carregados do banco) — os getters derivados navegam esses objetos e retornam `null`. `alunoId` é exceção: vem preenchido mesmo na resposta de `criar`/`atualizar`, porque só depende do `id` que já estava no esqueleto. Um `GET /api/historicos-disciplinas/{id}` (ou `listar`/`listar por aluno`/`listar por turma`) logo em seguida já traz todos os campos corretos, porque aí a entidade é recarregada do banco (com `JOIN FETCH` em `aluno`/`turma`, inclusive). Se o frontend precisa desses campos imediatamente após criar, faça um novo `GET` em vez de usar a resposta do `POST` diretamente.
+
+O `PUT` substitui o registro inteiro: envie sempre `nota1` e `nota2`, pois um campo omitido é gravado como `null`.
 
 ---
 
@@ -92,14 +105,14 @@ Retorno: `200 OK`
   "message": "Históricos da turma retornados com sucesso!",
   "dado": {
     "content": [
-      { "id": 1, "nota": null, "faltas": 0, "situacao": "EM_ANDAMENTO", "ano": 2026, "semestre": 1, "disciplina": "Cálculo I", "professorNome": "Ciclano", "alunoId": 2, "alunoNome": "Fulano" }
+      { "id": 1, "nota1": null, "nota2": null, "faltas": 0, "situacao": "EM_ANDAMENTO", "ano": 2026, "semestre": 1, "disciplina": "Cálculo I", "professorNome": "Ciclano", "alunoId": 2, "alunoNome": "Fulano" }
     ],
     "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
   }
 }
 ```
 
-**Este é o endpoint pra montar a tela de "alunos matriculados numa turma" (chamada de turma/diário de classe)**: cada item já traz `alunoId`/`alunoNome`, sem precisar de outro request pra resolver quem é o aluno. Se `turmaId` não existir, retorna `200 OK` com `content: []` (mesmo padrão de "Listar por aluno").
+**Este é o endpoint pra montar a tela de "alunos matriculados numa turma" (chamada de turma/diário de classe)**: cada item já traz `alunoId`/`alunoNome`, sem precisar de outro request pra resolver quem é o aluno. Para `ADMIN`, um `turmaId` inexistente retorna `200 OK` com `content: []`. Para `PROFESSOR`, turma inexistente ou de outro professor retorna `404`.
 
 ---
 
@@ -107,9 +120,35 @@ Retorno: `200 OK`
 
 `GET /api/historicos-disciplinas/{id}`
 
-Retorno esperado: `200 OK`, `{ "message": "Histórico encontrado com sucesso!", "dado": { /* HistoricoDisciplina */ } }`.
+Retorno: `200 OK`, `{ "message": "Histórico encontrado com sucesso!", "dado": { /* HistoricoDisciplina */ } }`.
 
-⚠️ **Bug conhecido:** o controller compara o retorno do service (`Optional<HistoricoDisciplina>`) com `null` para decidir se retorna 404 — como um `Optional` nunca é `null`, essa checagem nunca é verdadeira. Na prática, **este endpoint sempre responde 200**, mesmo para um id inexistente; nesse caso `dado` vem com a representação serializada de um `Optional` vazio em vez de um objeto de histórico. No frontend, valide se `dado` tem os campos esperados (`id`, `nota`, etc.) antes de usar, não confie apenas no status HTTP aqui.
+Id inexistente, ou de turma que o professor não leciona: `404`.
+
+---
+
+## Frequência
+
+`GET /api/historicos-disciplinas/{id}/presencas`
+
+Datas de [chamada](chamada.md) do aluno naquela turma, da mais recente para a mais antiga. `faltas` inclui `faltasJustificadas`.
+
+Retorno: `200 OK`
+
+```json
+{
+  "message": "Frequência retornada com sucesso!",
+  "dado": {
+    "historicoId": 11,
+    "totalAulas": 2,
+    "faltas": 1,
+    "faltasJustificadas": 1,
+    "presencas": [
+      { "data": "2026-12-07", "status": "FALTA_JUSTIFICADA", "observacao": "atestado" },
+      { "data": "2026-11-30", "status": "PRESENTE", "observacao": null }
+    ]
+  }
+}
+```
 
 ---
 
@@ -125,7 +164,14 @@ Retorno: `201 Created`, `{ "message": "Histórico salvo com sucesso!", "dado": {
 
 `PUT /api/historicos-disciplinas/{id}`
 
+Grava `nota1`, `nota2` e `situacao` (um campo omitido vira `null`).
+
+- `PROFESSOR`: não pode trocar `aluno` nem `turma`. Pode omiti-los ou enviar os mesmos ids.
+- `ADMIN`: pode trocar `aluno`/`turma` (omitir remove o vínculo), exceto quando o registro já tem chamadas.
+
 Retorno: `200 OK`, `{ "message": "Histórico atualizado com sucesso!", "dado": { /* HistoricoDisciplina */ } }`.
+
+Erros: `404` (inexistente ou sem acesso), `400` (troca de aluno/turma não permitida).
 
 ---
 
@@ -133,8 +179,8 @@ Retorno: `200 OK`, `{ "message": "Histórico atualizado com sucesso!", "dado": {
 
 `DELETE /api/historicos-disciplinas/{id}`
 
-Retorno: `204 No Content`, `{ "message": "Histórico deletado com sucesso!" }`.
+Retorno: `204 No Content`, `{ "message": "Histórico deletado com sucesso!" }`. As presenças do registro são excluídas junto.
 
 ## Observações
 
-- Verifique sempre o conteúdo de `dado` em `GET /{id}`, já que o status HTTP não é confiável para diferenciar "encontrado" de "não encontrado" neste endpoint.
+- Para registrar faltas, use os endpoints de [Chamada](chamada.md); não há como editar `faltas` diretamente.

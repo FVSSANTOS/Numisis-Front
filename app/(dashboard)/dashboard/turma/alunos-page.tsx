@@ -1,23 +1,26 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Check, Loader2, Minus, Plus } from "lucide-react"
+import { Check, Loader2 } from "lucide-react"
 
+import { FrequenciaDialog, presencaLabels } from "@/components/frequencia-dialog"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/ui/data-table"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiError } from "@/lib/http"
-import * as crud from "@/services/crud"
-import type {
-  HistoricoDisciplina,
-  HistoricoDisciplinaPayload,
-  StatusHistorico,
-} from "@/types/historico"
+import { formatarData, hojeISO } from "@/lib/datas"
+import type { StatusHistorico } from "@/types/historico"
 
-const ENTIDADE = "historicos-disciplinas"
+import { ChamadaToolbar } from "./chamada-toolbar"
+import { type AlunoDaTurma, useAlunosDaTurma } from "./use-alunos-turma"
+import { type Marcacao, type SituacaoNaChamada, useChamada } from "./use-chamada"
+
+const CAMPOS_NOTA = [
+  { campo: "nota1", label: "Nota 1" },
+  { campo: "nota2", label: "Nota 2" },
+] as const
 
 const situacaoLabels: Record<StatusHistorico, string> = {
   EM_ANDAMENTO: "Em andamento",
@@ -25,105 +28,37 @@ const situacaoLabels: Record<StatusHistorico, string> = {
   REPROVADO: "Reprovado",
 }
 
-interface LinhaAluno {
-  id: number
-  alunoId: number
-  alunoNome: string
-  nota: string
-  faltas: number
-  situacao: StatusHistorico
-  saving: boolean
-  savedRecently: boolean
-  error: string | null
+const marcacaoLabels: Record<SituacaoNaChamada, string> = {
+  ...presencaLabels,
+  FORA: "Não constava",
 }
 
-function mapRegistro(registro: HistoricoDisciplina): LinhaAluno | null {
-  if (registro.alunoId === null) return null
-  return {
-    id: registro.id,
-    alunoId: registro.alunoId,
-    alunoNome: registro.alunoNome ?? "—",
-    nota: registro.nota !== null && registro.nota !== undefined ? String(registro.nota) : "",
-    faltas: registro.faltas ?? 0,
-    situacao: registro.situacao,
-    saving: false,
-    savedRecently: false,
-    error: null,
-  }
-}
+type LinhaAluno = AlunoDaTurma & { marcacao: Marcacao }
 
 export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
-  const [linhas, setLinhas] = useState<LinhaAluno[]>([])
-  const [status, setStatus] = useState<"loading" | "error" | "ready">("loading")
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [data, setData] = useState(hojeISO)
+  const { alunos, status, errorMessage, reload, atualizar, atualizarFaltas, salvar } =
+    useAlunosDaTurma(turmaId)
+  const chamada = useChamada(turmaId, data)
+  const { marcacaoDe, marcar, pronta, salvando } = chamada
 
-  const fetchAlunos = useCallback(() => {
-    crud
-      .listarPaginado<HistoricoDisciplina>(`${ENTIDADE}/turma/${turmaId}`, { size: 100 })
-      .then((result) => {
-        const mapeadas = result.content
-          .map(mapRegistro)
-          .filter((linha): linha is LinhaAluno => linha !== null)
-        setLinhas(mapeadas)
-        setErrorMessage(null)
-        setStatus("ready")
-      })
-      .catch((error) => {
-        setErrorMessage(
-          error instanceof ApiError ? error.message : "Erro ao carregar alunos da turma"
-        )
-        setStatus("error")
-      })
-  }, [turmaId])
-
-  const reload = useCallback(() => {
-    setStatus("loading")
-    fetchAlunos()
-  }, [fetchAlunos])
-
-  useEffect(() => {
-    fetchAlunos()
-  }, [fetchAlunos])
-
-  const atualizarLinha = useCallback((id: number, patch: Partial<LinhaAluno>) => {
-    setLinhas((atual) => atual.map((linha) => (linha.id === id ? { ...linha, ...patch } : linha)))
-  }, [])
-
-  const salvar = useCallback(
-    async (linha: LinhaAluno, overrides: Partial<Pick<LinhaAluno, "nota" | "faltas" | "situacao">> = {}) => {
-      const alvo = { ...linha, ...overrides }
-      atualizarLinha(linha.id, { saving: true, error: null })
-
-      const payload: HistoricoDisciplinaPayload = {
-        id: linha.id,
-        aluno: { id: linha.alunoId },
-        turma: { id: turmaId },
-        nota: alvo.nota.trim() === "" ? 0 : Number(alvo.nota),
-        faltas: alvo.faltas,
-        situacao: alvo.situacao,
-      }
-
-      try {
-        await crud.atualizar<HistoricoDisciplina>(ENTIDADE, linha.id, payload)
-        atualizarLinha(linha.id, {
-          nota: alvo.nota,
-          faltas: alvo.faltas,
-          situacao: alvo.situacao,
-          saving: false,
-          savedRecently: true,
-          error: null,
-        })
-        setTimeout(() => atualizarLinha(linha.id, { savedRecently: false }), 1500)
-      } catch (error) {
-        atualizarLinha(linha.id, {
-          saving: false,
-          error: error instanceof ApiError ? error.message : "Erro ao salvar",
-        })
-      }
-    },
-    [turmaId, atualizarLinha]
+  const linhas = useMemo<LinhaAluno[]>(
+    () => alunos.map((aluno) => ({ ...aluno, marcacao: marcacaoDe(aluno.id) })),
+    [alunos, marcacaoDe]
   )
 
+  const trocarData = (novaData: string) => {
+    chamada.descartar()
+    setData(novaData)
+  }
+
+  const confirmarChamada = async () => {
+    const salvou = await chamada.confirmar(alunos.map((aluno) => aluno.id))
+    // Se só a atualização dos totais falhar, a chamada já está salva.
+    if (salvou) await atualizarFaltas().catch(reload)
+  }
+
+  // As colunas não dependem das linhas: recriá-las a cada tecla tiraria o foco dos campos.
   const columns = useMemo<ColumnDef<LinhaAluno>[]>(
     () => [
       {
@@ -134,23 +69,89 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
         cell: ({ getValue }) => <span className="font-medium">{getValue<string>()}</span>,
       },
       {
-        id: "nota",
-        header: "Nota",
-        meta: { label: "Nota" },
+        id: "presenca",
+        header: `Presença em ${formatarData(data)}`,
+        meta: { label: "Presença" },
         enableGlobalFilter: false,
         cell: ({ row }) => {
-          const linha = row.original
+          const { id, alunoNome, marcacao } = row.original
           return (
-            <Input
-              type="number"
-              step="0.1"
-              className="w-24"
-              value={linha.nota}
-              onChange={(event) => atualizarLinha(linha.id, { nota: event.target.value })}
-            />
+            <div className="flex flex-col gap-1.5">
+              <Select
+                items={marcacaoLabels}
+                value={marcacao.status}
+                disabled={!pronta || salvando}
+                onValueChange={(value) =>
+                  marcar(id, { ...marcacao, status: value as SituacaoNaChamada })
+                }
+              >
+                <SelectTrigger
+                  className="w-44"
+                  aria-label={`Presença de ${alunoNome} em ${formatarData(data)}`}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(presencaLabels) as SituacaoNaChamada[])
+                    .concat(marcacao.status === "FORA" ? ["FORA"] : [])
+                    .map((valor) => (
+                      <SelectItem key={valor} value={valor}>
+                        {marcacaoLabels[valor]}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              {(marcacao.status === "FALTA" || marcacao.status === "FALTA_JUSTIFICADA") && (
+                <Input
+                  className="w-44"
+                  maxLength={255}
+                  placeholder="Observação (opcional)"
+                  aria-label={`Observação sobre a falta de ${alunoNome}`}
+                  disabled={salvando}
+                  value={marcacao.observacao}
+                  onChange={(event) =>
+                    marcar(id, { ...marcacao, observacao: event.target.value })
+                  }
+                />
+              )}
+            </div>
           )
         },
       },
+      {
+        id: "faltas",
+        header: "Total de faltas",
+        meta: { label: "Total de faltas" },
+        enableGlobalFilter: false,
+        cell: ({ row }) => (
+          <FrequenciaDialog
+            historicoId={row.original.id}
+            faltas={row.original.faltas}
+            titulo={row.original.alunoNome}
+          />
+        ),
+      },
+      ...CAMPOS_NOTA.map(
+        ({ campo, label }): ColumnDef<LinhaAluno> => ({
+          id: campo,
+          header: label,
+          meta: { label },
+          enableGlobalFilter: false,
+          cell: ({ row }) => {
+            const linha = row.original
+            return (
+              <Input
+                type="number"
+                step="0.1"
+                className="w-20"
+                aria-label={`${label} de ${linha.alunoNome}`}
+                value={linha[campo]}
+                onChange={(event) => atualizar(linha.id, { [campo]: event.target.value })}
+              />
+            )
+          },
+        })
+      ),
       {
         id: "situacao",
         header: "Situação",
@@ -160,12 +161,13 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
           const linha = row.original
           return (
             <Select
+              items={situacaoLabels}
               value={linha.situacao}
               onValueChange={(value) =>
-                atualizarLinha(linha.id, { situacao: value as StatusHistorico })
+                atualizar(linha.id, { situacao: value as StatusHistorico })
               }
             >
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-40" aria-label={`Situação de ${linha.alunoNome}`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -180,40 +182,6 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
         },
       },
       {
-        id: "faltas",
-        header: () => <span className="block text-right">Faltas</span>,
-        meta: { label: "Faltas" },
-        enableGlobalFilter: false,
-        cell: ({ row }) => {
-          const linha = row.original
-          return (
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label={`Remover falta de ${linha.alunoNome}`}
-                disabled={linha.saving || linha.faltas === 0}
-                onClick={() => salvar(linha, { faltas: linha.faltas - 1 })}
-              >
-                <Minus />
-              </Button>
-              <span className="w-6 text-right tabular-nums">{linha.faltas}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label={`Adicionar falta para ${linha.alunoNome}`}
-                disabled={linha.saving}
-                onClick={() => salvar(linha, { faltas: linha.faltas + 1 })}
-              >
-                <Plus />
-              </Button>
-            </div>
-          )
-        },
-      },
-      {
         id: "actions",
         header: "",
         enableHiding: false,
@@ -222,7 +190,11 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
           const linha = row.original
           return (
             <div className="flex items-center justify-end gap-2">
-              {linha.error && <span className="text-xs text-destructive">{linha.error}</span>}
+              {linha.error && (
+                <span className="text-xs text-destructive" role="alert">
+                  {linha.error}
+                </span>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -232,14 +204,14 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
               >
                 {linha.saving && <Loader2 className="animate-spin" />}
                 {!linha.saving && linha.savedRecently && <Check />}
-                Salvar
+                Salvar notas
               </Button>
             </div>
           )
         },
       },
     ],
-    [atualizarLinha, salvar]
+    [data, pronta, salvando, marcar, atualizar, salvar]
   )
 
   if (status === "loading") {
@@ -256,7 +228,7 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
     return (
       <div className="flex flex-col items-center gap-3 py-10 text-center">
         <p className="text-sm text-destructive">{errorMessage}</p>
-        <Button variant="outline" onClick={reload}>
+        <Button type="button" variant="outline" onClick={reload}>
           Tentar novamente
         </Button>
       </div>
@@ -264,11 +236,34 @@ export default function AlunosDaTurma({ turmaId }: { turmaId: number }) {
   }
 
   return (
-    <DataTable
-      columns={columns}
-      data={linhas}
-      searchPlaceholder="Buscar aluno..."
-      emptyMessage="Nenhum aluno matriculado nesta turma."
-    />
+    // Esta aba fica dentro do formulário da turma: Enter num campo não pode enviá-lo.
+    <div
+      className="flex flex-col gap-4"
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+          event.preventDefault()
+        }
+      }}
+    >
+      <ChamadaToolbar
+        data={data}
+        onDataChange={trocarData}
+        carregando={chamada.carregando}
+        pronta={pronta}
+        realizada={chamada.realizada}
+        alterada={chamada.alterada}
+        salvando={salvando}
+        erro={chamada.erro}
+        recentes={chamada.recentes}
+        semAlunos={alunos.length === 0}
+        onConfirmar={confirmarChamada}
+      />
+      <DataTable
+        columns={columns}
+        data={linhas}
+        searchPlaceholder="Buscar aluno..."
+        emptyMessage="Nenhum aluno matriculado nesta turma."
+      />
+    </div>
   )
 }

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  LayoutDashboard,
+  Megaphone,
   Settings,
   Coins,
   Users,
@@ -12,7 +12,6 @@ import {
   GraduationCap,
   ClipboardCheck,
   CalendarDays,
-  BookUser,
 } from "lucide-react"
 
 import {
@@ -35,11 +34,11 @@ import type { Role } from "@/types/usuario"
 // Sem `roles` = visível pra qualquer role autenticada. Espelha exatamente o que
 // cada role consegue acessar no SecurityConfig do backend — se a permissão
 // mudar lá, ajuste aqui também.
-const menuItems: { title: string; href: string; icon: typeof LayoutDashboard; roles?: Role[] }[] = [
+const menuItems: { title: string; href: string; icon: typeof Megaphone; roles?: Role[] }[] = [
   {
     title: "Avisos",
     href: "/dashboard",
-    icon: LayoutDashboard,
+    icon: Megaphone,
   },
   {
     title: "Alunos",
@@ -56,35 +55,29 @@ const menuItems: { title: string; href: string; icon: typeof LayoutDashboard; ro
     roles: ["ADMIN", "PROFESSOR"],
   },
   {
-    title: "Disciplinas",
-    href: "/dashboard/disciplina",
-    icon: BookMarked,
-    roles: ["ADMIN"],
-  },
-  {
     title: "Cursos",
     href: "/dashboard/curso",
     icon: BookOpen,
     roles: ["ADMIN"],
   },
   {
-    title: "Matrículas",
-    href: "/dashboard/matricula",
-    icon: ClipboardCheck,
+    title: "Disciplinas",
+    href: "/dashboard/disciplina",
+    icon: BookMarked,
     roles: ["ADMIN"],
   },
   {
     title: "Turmas",
     href: "/dashboard/turma",
     icon: CalendarDays,
-    // Todo mundo tem pelo menos GET /api/turmas/me (ALUNO só lista, não abre detalhe).
     roles: ["ADMIN", "PROFESSOR", "ALUNO"],
   },
   {
-    title: "Configurações",
-    href: "/dashboard/configuracoes",
-    icon: Settings,
-  },
+    title: "Matrículas",
+    href: "/dashboard/matricula",
+    icon: ClipboardCheck,
+    roles: ["ADMIN"],
+  }
 ]
 
 export function AppSidebar() {

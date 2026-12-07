@@ -8,7 +8,7 @@ Classe base abstrata (JPA `@Inheritance(strategy = JOINED)`) de `Aluno` e `Profe
 
 ## Autenticação e Permissões
 
-Sem regra específica em `SecurityConfig` para `/api/pessoas/**` → cai em "qualquer usuário autenticado" (`.requestMatchers("/api/**").authenticated()`).
+`SecurityConfig`: `/api/pessoas/**` exige role `ADMIN` para todas as operações; as demais roles recebem `403`.
 
 ## Campos comuns herdados por Aluno e Professor
 
@@ -23,7 +23,7 @@ Sem regra específica em `SecurityConfig` para `/api/pessoas/**` → cai em "qua
 | `email` | string | |
 | `endereco` | objeto `Endereco` \| `null` | relação `@OneToOne(cascade = ALL)` — se enviado no corpo ao criar Aluno/Professor, é persistido junto |
 | `telefones` | `Telefone[]` | relação `@OneToMany(mappedBy = "pessoa", cascade = ALL, orphanRemoval = true)` — enviar a lista junto no corpo de Aluno/Professor persiste/atualiza/remove os telefones em cascata (remover um item da lista ao editar exclui o telefone) |
-| `usuario` | objeto `Usuario` \| `null` | relação `@OneToOne(cascade = ALL)` — inclui `login`, `senha` (hash) e `role`; ver aviso de segurança no `SKILL.md`. **Um mesmo `Usuario` só pode estar vinculado a uma `Pessoa`** (`usuario_id` é `unique` na tabela `pessoa`) — tentar vincular um usuário já usado por outra pessoa retorna `400` ("Esse usuário já está vinculado a outra pessoa.") em `/api/alunos` e `/api/professores` |
+| `usuario` | objeto `Usuario` \| `null` | relação `@OneToOne(cascade = ALL)`: na resposta traz `id`, `login` e `role` (a senha nunca é devolvida). **Um mesmo `Usuario` só pode estar vinculado a uma `Pessoa`** (`usuario_id` é `unique`) |
 
 Não há DTO específico para `Pessoa` — os endpoints abaixo retornam a entidade completa (subtipo real, `Aluno` ou `Professor`, com os campos específicos de cada um incluídos).
 

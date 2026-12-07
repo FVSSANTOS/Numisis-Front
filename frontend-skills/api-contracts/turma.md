@@ -8,6 +8,8 @@
 
 `SecurityConfig`: exige role `ADMIN` ou `PROFESSOR` para todas as operações.
 
+A chamada da turma (`/api/turmas/{turmaId}/chamadas`) tem permissões próprias: ver [Chamada](chamada.md).
+
 ## Entidade Turma (usada em todos os endpoints — não há DTO em uso)
 
 > Existem `TurmaDTO` e `TurmaMapper` no projeto, mas **nenhum método de `TurmaController` os utiliza** — todos retornam a entidade crua dentro do envelope `AuthResponse`.

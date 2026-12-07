@@ -286,7 +286,8 @@ Representa o desempenho do aluno em uma turma.
 
 Campos:
 
-- nota
+- nota1
+- nota2
 - faltas
 - ano
 - semestre

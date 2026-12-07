@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Plus, Trash2 } from "lucide-react"
 
+import { FrequenciaDialog } from "@/components/frequencia-dialog"
 import { Button } from "@/components/ui/button"
 import {
   AlertDialog,
@@ -57,6 +58,21 @@ function StatusBadge({ status }: { status: StatusHistorico }) {
 }
 
 const ENTIDADE = "historicos-disciplinas"
+
+function colunaNota(
+  campo: "nota1" | "nota2",
+  label: string
+): ColumnDef<HistoricoDisciplina> {
+  return {
+    id: campo,
+    accessorKey: campo,
+    header: () => <span className="block text-right">{label}</span>,
+    meta: { label },
+    cell: ({ getValue }) => (
+      <span className="block text-right">{getValue<number | null>()?.toFixed(1) ?? "—"}</span>
+    ),
+  }
+}
 
 export default function HistoricoEscolarPage({
   alunoId,
@@ -134,8 +150,8 @@ export default function HistoricoEscolarPage({
     const payload: HistoricoDisciplinaPayload = {
       aluno: { id: alunoId },
       turma: { id: Number(turmaId) },
-      nota: 0,
-      faltas: 0,
+      nota1: null,
+      nota2: null,
       situacao,
     }
 
@@ -200,21 +216,22 @@ export default function HistoricoEscolarPage({
           return semestre !== null ? `${semestre}º` : "—"
         },
       },
-      {
-        id: "nota",
-        accessorKey: "nota",
-        header: () => <span className="block text-right">Nota</span>,
-        meta: { label: "Nota" },
-        cell: ({ getValue }) => (
-          <span className="block text-right">{getValue<number>().toFixed(1)}</span>
-        ),
-      },
+      colunaNota("nota1", "Nota 1"),
+      colunaNota("nota2", "Nota 2"),
       {
         id: "faltas",
         accessorKey: "faltas",
         header: () => <span className="block text-right">Faltas</span>,
         meta: { label: "Faltas" },
-        cell: ({ getValue }) => <span className="block text-right">{getValue<number>()}</span>,
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <FrequenciaDialog
+              historicoId={row.original.id}
+              faltas={row.original.faltas}
+              titulo={row.original.disciplina ?? "Disciplina não vinculada"}
+            />
+          </div>
+        ),
       },
       {
         id: "situacao",

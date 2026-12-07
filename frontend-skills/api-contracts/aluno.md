@@ -91,7 +91,7 @@ Se o `Usuario` logado não tiver `Aluno` vinculado, o resultado observado é **5
 | `alergia` | string | |
 | `cursos` | `string[]` | nomes (distintos) dos cursos em que o aluno tem matrícula, derivados de `Aluno.matriculas[].curso.nome`. Lista vazia (`[]`) se o aluno não estiver matriculado em nenhum curso. Não traz `id` do curso, apenas o nome — se a tela precisar do id para navegação, será necessário ajuste adicional no backend (`AlunoMapper`/`AlunoDTO`) |
 | `endereco` | objeto `Endereco` \| `null` | ver [endereco.md](endereco.md); vem direto de `Aluno.getEndereco()` |
-| `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado (`Aluno.usuario.login`) — a senha (hash) **não** é exposta aqui, ao contrário do corpo de `criar`/`atualizar`, que retorna o objeto `Usuario` completo |
+| `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado (`Aluno.usuario.login`) |
 | `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`); `0` se `Aluno.usuario` for `null` (o mapper não trata esse caso como opcional) |
 
 Note que `AlunoDTO` **não** inclui `dataCadastro`, `matriculas` (a lista bruta) nem `historicos`, mesmo esses existindo na entidade — só aparecem no corpo de `criar`/`atualizar` (ver abaixo), que retornam a entidade crua.
@@ -131,7 +131,7 @@ Regras de negócio (`AlunoService.salvar`), todas retornando corretamente `400 B
 |---|---|
 | `usuario.id` nulo (usuário novo) | `senha` enviada (texto puro) é criptografada com BCrypt |
 | `usuario.id` preenchido (usuário existente) **com** `senha` no corpo | `senha` enviada (texto puro) é criptografada com BCrypt — é assim que se troca a senha de um aluno já existente: reenvie o `usuario` com o mesmo `id`, `login`/`role` e a nova senha em texto puro |
-| `usuario.id` preenchido **sem** `senha` no corpo (campo ausente/vazio) | o hash atual é mantido (busca o `Usuario` no banco e reaproveita a senha) — evita zerar a senha ao editar outros campos do aluno sem tocar no usuário |
+| `usuario.id` preenchido **sem** `senha` no corpo | o hash atual é mantido |
 
 Nunca envie um hash já criptografado no campo `senha` — em todos os casos acima o valor enviado (quando presente) é tratado como texto puro e recriptografado.
 
@@ -168,3 +168,5 @@ Retorno: `204 No Content`, `AuthResponse` só com `message` (sem `dado`).
 
 - Erros de "não encontrado" (`GET`/`PUT`/`DELETE` com id inexistente) resultam em **500**, não 404, porque o controller intercepta todas as exceções genericamente. Trate `500` como possível "não encontrado" neste endpoint.
 - Listagem/Busca retornam `AlunoDTO` (enxuto); Criação/Atualização retornam a entidade `Aluno` completa (com `endereco`, `usuario`, `telefones`, `matriculas`, `historicos`). Não assuma o mesmo shape entre as operações.
+
+⚠️ **Bug conhecido:** um `PUT` que **omite o objeto `usuario` inteiro** criptografa de novo o hash já gravado e a pessoa deixa de conseguir fazer login. Ainda não corrigido.

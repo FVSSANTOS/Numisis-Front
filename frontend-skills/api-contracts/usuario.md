@@ -16,7 +16,7 @@ Credenciais de login (usado por `Aluno`/`Professor` via relação `usuario`, e p
 |---|---|---|
 | `id` | number | |
 | `login` | string | único no banco |
-| `senha` | string | ⚠️ retornada como **hash BCrypt** em toda resposta que inclua um `Usuario` — nunca exiba este campo na UI |
+| `senha` | string | **somente escrita**: aceita em `POST`/`PUT`, nunca aparece em nenhuma resposta (nem o hash) |
 | `role` | `"ALUNO" \| "PROFESSOR" \| "ADMIN"` | enum `Role` |
 
 ---
@@ -28,7 +28,7 @@ Credenciais de login (usado por `Aluno`/`Professor` via relação `usuario`, e p
 **Sem paginação.** Retorno: `200 OK`
 
 ```json
-{ "message": "Usuários retornados com sucesso!", "dado": [ /* Usuario[] (inclui senha com hash) */ ] }
+{ "message": "Usuários retornados com sucesso!", "dado": [ /* Usuario[] (sem senha) */ ] }
 ```
 
 ---
@@ -51,7 +51,7 @@ A senha enviada em texto puro é criptografada (BCrypt) pelo `UsuarioService` an
 
 `login` duplicado → `RegraNegocioException` ("Já existe um usuário com esse login."), retornada como `400 Bad Request`, `{ "message": "Já existe um usuário com esse login." }` (checado via `existsByLogin` antes de salvar, só quando é criação — `usuario.id == null`).
 
-Retorno (sucesso): `201 Created`, `{ "message": "Usuário salvo com sucesso!", "dado": { /* Usuario, senha já como hash */ } }`.
+Retorno (sucesso): `201 Created`, `{ "message": "Usuário salvo com sucesso!", "dado": { /* Usuario, sem senha */ } }`.
 
 ---
 
@@ -59,7 +59,7 @@ Retorno (sucesso): `201 Created`, `{ "message": "Usuário salvo com sucesso!", "
 
 `PUT /api/usuarios/{id}`
 
-Mesmo body de Criar — **atenção:** todo `PUT` passa novamente pela criptografia (`usuario.setSenha(passwordEncoder.encode(usuario.getSenha()))`). Se o formulário de edição reenviar o hash existente (obtido de um `GET` anterior) sem que o usuário digite uma nova senha, o hash será criptografado novamente e a senha original deixará de funcionar. **O frontend deve sempre enviar uma senha em texto puro neste campo (nunca o hash recebido de um GET), ou omitir a atualização de senha via um fluxo separado.**
+Mesmo body de Criar. **A `senha` é obrigatória em todo `PUT`** e é sempre recriptografada; as respostas não a devolvem, então peça a senha no formulário de edição.
 
 Retorno: `200 OK`, `{ "message": "Usuário atualizado com sucesso!", "dado": { /* Usuario */ } }`.
 
@@ -74,4 +74,4 @@ Retorno: `204 No Content`, `{ "message": "Usuário deletado com sucesso!" }`, ou
 ## Observações
 
 - Único endpoint da API restrito exclusivamente a `ADMIN`.
-- Cuidado especial no formulário de edição de usuário por causa do re-hash de senha descrito acima.
+- No formulário de edição de usuário, a senha precisa ser informada novamente.

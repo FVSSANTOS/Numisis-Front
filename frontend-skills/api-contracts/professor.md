@@ -50,7 +50,7 @@ Retorno: `200 OK`
 | `telefones` | `Telefone[]` | ver [telefone.md](telefone.md) |
 | `dadosBancarios` | objeto `DadosBancarios` \| `null` | ver [dados-bancarios.md](dados-bancarios.md) |
 | `turmas` | `Turma[]` | turmas lecionadas pelo professor — ver [turma.md](turma.md) (lembrando que cada `Turma` tem `disciplina`/`professor` write-only, ocultos na resposta) |
-| `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado — a senha (hash) **não** é exposta aqui |
+| `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado |
 | `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`). Use este campo para casar o usuário logado com o `Professor` correspondente — ainda assim, prefira `GET /api/professores/me` (abaixo) em vez de listar tudo e filtrar no cliente |
 
 Não inclui `dataCadastro` nem o objeto `Usuario` completo (só `usuarioLogin`/`usuarioID`).
@@ -109,7 +109,7 @@ Não há validação de CPF duplicado no `ProfessorService` (diferente de Aluno)
 |---|---|
 | `usuario.id` nulo (usuário novo) | `senha` enviada (texto puro) é criptografada com BCrypt |
 | `usuario.id` preenchido **com** `senha` no corpo | `senha` enviada (texto puro) é criptografada com BCrypt — é assim que se troca a senha de um professor já existente |
-| `usuario.id` preenchido **sem** `senha` no corpo | o hash atual é mantido (busca o `Usuario` no banco e reaproveita a senha) |
+| `usuario.id` preenchido **sem** `senha` no corpo | o hash atual é mantido |
 
 Nunca envie um hash já criptografado no campo `senha`.
 
@@ -140,4 +140,6 @@ Retorno: `204 No Content`, `{ "message": "Professor deletado com sucesso!" }`.
 ## Observações
 
 - Id inexistente em `GET`/`DELETE` deveria retornar 404, mas como o `catch (Exception e)` genérico intercepta a `NaoEncontradoException` antes, o resultado real observado é **500**, com `dado` contendo a exceção serializada em vez de uma mensagem de "não encontrado".
-- Listagem/Busca retornam `ProfessorDTO` (com `usuarioLogin`); Criação/Atualização retornam a entidade `Professor` completa (com o objeto `Usuario` inteiro, incluindo a senha em hash — ver aviso de segurança no `SKILL.md`). Não assuma o mesmo shape entre as operações.
+- Listagem/Busca retornam `ProfessorDTO` (com `usuarioLogin`); Criação/Atualização retornam a entidade `Professor` completa (com o objeto `Usuario`, sem a senha). Não assuma o mesmo shape entre as operações.
+
+⚠️ **Bug conhecido:** um `PUT` que **omite o objeto `usuario` inteiro** criptografa de novo o hash já gravado e a pessoa deixa de conseguir fazer login. Ainda não corrigido.
