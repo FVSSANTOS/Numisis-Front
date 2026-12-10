@@ -81,7 +81,7 @@ Se o `Usuario` logado não tiver `Aluno` vinculado, o resultado observado é **5
 | `id` | number | |
 | `nome` | string | |
 | `cpf` | string | |
-| `idade` | number | |
+| `idade` | number \| `null` | |
 | `dataNascimento` | string (`yyyy-MM-dd`) | |
 | `nomePai` | string \| null | |
 | `nomeMae` | string \| null | |
@@ -92,7 +92,7 @@ Se o `Usuario` logado não tiver `Aluno` vinculado, o resultado observado é **5
 | `cursos` | `string[]` | nomes (distintos) dos cursos em que o aluno tem matrícula, derivados de `Aluno.matriculas[].curso.nome`. Lista vazia (`[]`) se o aluno não estiver matriculado em nenhum curso. Não traz `id` do curso, apenas o nome — se a tela precisar do id para navegação, será necessário ajuste adicional no backend (`AlunoMapper`/`AlunoDTO`) |
 | `endereco` | objeto `Endereco` \| `null` | ver [endereco.md](endereco.md); vem direto de `Aluno.getEndereco()` |
 | `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado (`Aluno.usuario.login`) |
-| `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`); `0` se `Aluno.usuario` for `null` (o mapper não trata esse caso como opcional) |
+| `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`); `0` se não houver usuário |
 
 Note que `AlunoDTO` **não** inclui `dataCadastro`, `matriculas` (a lista bruta) nem `historicos`, mesmo esses existindo na entidade — só aparecem no corpo de `criar`/`atualizar` (ver abaixo), que retornam a entidade crua.
 

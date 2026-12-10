@@ -7,12 +7,18 @@ import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 
+import { AbasFormulario, contarErros, ResumoPendencias } from "@/components/form/abas"
+import {
+  atributosDoCampo,
+  CampoLabel,
+  ErroCampo,
+  LegendaObrigatorios,
+} from "@/components/form/campos"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { EntityCombobox } from "@/components/ui/entity-combobox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { cn } from "@/lib/utils"
 import { ApiError } from "@/lib/http"
 import { getSessionUser } from "@/lib/session"
 import * as crud from "@/services/crud"
@@ -23,13 +29,13 @@ import type { Turma, TurmaPayload } from "@/types/turma"
 import AlunosDaTurma from "./alunos-page"
 
 export const turmaFormSchema = z.object({
-  ano: z.string().min(1, { message: "Ano é obrigatório" }),
-  semestre: z.string().min(1, { message: "Semestre é obrigatório" }),
-  sala: z.string().min(1, { message: "Sala é obrigatória" }),
-  horarioInicio: z.string().min(1, { message: "Horário de início é obrigatório" }),
-  horarioTermino: z.string().min(1, { message: "Horário de término é obrigatório" }),
-  disciplinaId: z.string().min(1, { message: "Disciplina é obrigatória" }),
-  professorId: z.string().min(1, { message: "Professor é obrigatório" }),
+  ano: z.string().trim().min(1, { message: "Ano é obrigatório" }),
+  semestre: z.string().trim().min(1, { message: "Semestre é obrigatório" }),
+  sala: z.string().trim().min(1, { message: "Sala é obrigatória" }),
+  horarioInicio: z.string().trim().min(1, { message: "Horário de início é obrigatório" }),
+  horarioTermino: z.string().trim().min(1, { message: "Horário de término é obrigatório" }),
+  disciplinaId: z.string().trim().min(1, { message: "Disciplina é obrigatória" }),
+  professorId: z.string().trim().min(1, { message: "Professor é obrigatório" }),
 })
 
 export type TurmaFormValues = z.infer<typeof turmaFormSchema>
@@ -108,6 +114,8 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
   const form = useForm<TurmaFormValues>({
     resolver: zodResolver(turmaFormSchema),
     defaultValues: emptyValues,
+    // Na edição os erros aparecem ao abrir, então precisam sumir já ao digitar.
+    mode: mode === "edit" ? "onChange" : "onSubmit",
   })
   const {
     register,
@@ -115,9 +123,17 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
     formState: { errors },
   } = form
 
-  const tabHasError = (tabId: TabId) => tabFields[tabId].some((field) => Boolean(errors[field]))
+  const availableTabs = tabs
+    .filter((tab) => tab.id !== "alunos" || mode === "edit")
+    .map((tab) => ({
+      ...tab,
+      pendencias: tabFields[tab.id].reduce((total, campo) => total + contarErros(errors[campo]), 0),
+    }))
 
-  const availableTabs = tabs.filter((tab) => tab.id !== "alunos" || mode === "edit")
+  // Cadastro antigo incompleto: aponta o que falta assim que a tela abre.
+  useEffect(() => {
+    if (mode === "edit" && loadStatus === "ready" && !readOnly) form.trigger()
+  }, [mode, loadStatus, readOnly, form])
 
   useEffect(() => {
     // PROFESSOR não pode criar turma — nem entra no formulário de criação
@@ -204,33 +220,10 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form noValidate
+        onSubmit={form.handleSubmit(onSubmit, () => setActiveTab("dados"))} className="flex flex-col gap-4">
         <Card className="gap-0 overflow-hidden py-0">
-          <div className="flex border-b">
-            {availableTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "cursor-pointer border-b-2 px-6 py-3 text-sm font-medium transition-colors justify-between flex-1 ",
-                  activeTab === tab.id
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  {tab.label}
-                  {tabHasError(tab.id) && (
-                    <span
-                      className="size-1.5 rounded-full bg-destructive"
-                      aria-label="Esta aba tem campos com erro"
-                    />
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
+          <AbasFormulario abas={availableTabs} ativa={activeTab} onChange={setActiveTab} />
           <CardContent className="py-6">
             {activeTab === "dados" && readOnly && (
               <div className="grid grid-cols-12 gap-x-4 gap-y-5">
@@ -257,15 +250,14 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
             {activeTab === "dados" && !readOnly && (
               <div className="grid grid-cols-12 gap-x-4 gap-y-5">
                 <div className="col-span-12 md:col-span-6">
-                  <Label htmlFor="disciplinaId" className="mb-1.5">
-                    Disciplina
-                  </Label>
+                  <CampoLabel htmlFor="disciplinaId">Disciplina</CampoLabel>
                   <Controller
                     control={control}
                     name="disciplinaId"
                     render={({ field }) => (
                       <EntityCombobox
                         id="disciplinaId"
+                        invalid={Boolean(errors.disciplinaId)}
                         value={field.value}
                         onChange={field.onChange}
                         options={disciplinas.map((disciplina) => ({
@@ -277,21 +269,18 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
                       />
                     )}
                   />
-                  {errors.disciplinaId && (
-                    <p className="mt-1 text-xs text-destructive">{errors.disciplinaId.message}</p>
-                  )}
+                  <ErroCampo id="disciplinaId" mensagem={errors.disciplinaId?.message} />
                 </div>
 
                 <div className="col-span-12 md:col-span-6">
-                  <Label htmlFor="professorId" className="mb-1.5">
-                    Professor
-                  </Label>
+                  <CampoLabel htmlFor="professorId">Professor</CampoLabel>
                   <Controller
                     control={control}
                     name="professorId"
                     render={({ field }) => (
                       <EntityCombobox
                         id="professorId"
+                        invalid={Boolean(errors.professorId)}
                         value={field.value}
                         onChange={field.onChange}
                         options={professores.map((professor) => ({
@@ -303,59 +292,37 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
                       />
                     )}
                   />
-                  {errors.professorId && (
-                    <p className="mt-1 text-xs text-destructive">{errors.professorId.message}</p>
-                  )}
+                  <ErroCampo id="professorId" mensagem={errors.professorId?.message} />
                 </div>
 
                 <div className="col-span-6 md:col-span-3">
-                  <Label htmlFor="ano" className="mb-1.5">
-                    Ano
-                  </Label>
-                  <Input id="ano" type="number" placeholder="2026" {...register("ano")} />
-                  {errors.ano && (
-                    <p className="mt-1 text-xs text-destructive">{errors.ano.message}</p>
-                  )}
+                  <CampoLabel htmlFor="ano">Ano</CampoLabel>
+                  <Input id="ano" type="number" placeholder="2026" {...register("ano")} {...atributosDoCampo("ano", errors.ano)} />
+                  <ErroCampo id="ano" mensagem={errors.ano?.message} />
                 </div>
 
                 <div className="col-span-6 md:col-span-3">
-                  <Label htmlFor="semestre" className="mb-1.5">
-                    Semestre
-                  </Label>
-                  <Input id="semestre" type="number" placeholder="1" {...register("semestre")} />
-                  {errors.semestre && (
-                    <p className="mt-1 text-xs text-destructive">{errors.semestre.message}</p>
-                  )}
+                  <CampoLabel htmlFor="semestre">Semestre</CampoLabel>
+                  <Input id="semestre" type="number" placeholder="1" {...register("semestre")} {...atributosDoCampo("semestre", errors.semestre)} />
+                  <ErroCampo id="semestre" mensagem={errors.semestre?.message} />
                 </div>
 
                 <div className="col-span-12 md:col-span-6">
-                  <Label htmlFor="sala" className="mb-1.5">
-                    Sala
-                  </Label>
-                  <Input id="sala" placeholder="Sala 3" {...register("sala")} />
-                  {errors.sala && (
-                    <p className="mt-1 text-xs text-destructive">{errors.sala.message}</p>
-                  )}
+                  <CampoLabel htmlFor="sala">Sala</CampoLabel>
+                  <Input id="sala" placeholder="Sala 3" {...register("sala")} {...atributosDoCampo("sala", errors.sala)} />
+                  <ErroCampo id="sala" mensagem={errors.sala?.message} />
                 </div>
 
                 <div className="col-span-6 md:col-span-3">
-                  <Label htmlFor="horarioInicio" className="mb-1.5">
-                    Horário de início
-                  </Label>
-                  <Input id="horarioInicio" type="time" {...register("horarioInicio")} />
-                  {errors.horarioInicio && (
-                    <p className="mt-1 text-xs text-destructive">{errors.horarioInicio.message}</p>
-                  )}
+                  <CampoLabel htmlFor="horarioInicio">Horário de início</CampoLabel>
+                  <Input id="horarioInicio" type="time" {...register("horarioInicio")} {...atributosDoCampo("horarioInicio", errors.horarioInicio)} />
+                  <ErroCampo id="horarioInicio" mensagem={errors.horarioInicio?.message} />
                 </div>
 
                 <div className="col-span-6 md:col-span-3">
-                  <Label htmlFor="horarioTermino" className="mb-1.5">
-                    Horário de término
-                  </Label>
-                  <Input id="horarioTermino" type="time" {...register("horarioTermino")} />
-                  {errors.horarioTermino && (
-                    <p className="mt-1 text-xs text-destructive">{errors.horarioTermino.message}</p>
-                  )}
+                  <CampoLabel htmlFor="horarioTermino">Horário de término</CampoLabel>
+                  <Input id="horarioTermino" type="time" {...register("horarioTermino")} {...atributosDoCampo("horarioTermino", errors.horarioTermino)} />
+                  <ErroCampo id="horarioTermino" mensagem={errors.horarioTermino?.message} />
                 </div>
               </div>
             )}
@@ -365,7 +332,13 @@ export default function TurmaForm({ mode, turmaId }: TurmaFormProps) {
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {!readOnly && (
+            <>
+              <LegendaObrigatorios />
+              <ResumoPendencias abas={availableTabs} />
+            </>
+          )}
           {!readOnly && saveError && (
             <p className="text-sm text-destructive" role="alert">
               {saveError}

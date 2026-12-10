@@ -3,17 +3,24 @@
 import { useFormContext } from "react-hook-form"
 import { CheckCircle2 } from "lucide-react"
 
+import { atributosDoCampo, CampoLabel, ErroCampo } from "@/components/form/campos"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import type { AlunoFormValues } from "./aluno-form"
 
-export default function Usuario({ existingLogin }: { existingLogin: string | null }) {
+export default function Usuario({
+  existingLogin,
+  readOnly = false,
+}: {
+  existingLogin: string | null
+  readOnly?: boolean
+}) {
   const {
     register,
     formState: { errors },
   } = useFormContext<AlunoFormValues>()
 
   const hasUsuario = Boolean(existingLogin)
+  const senhaObrigatoria = !readOnly && !hasUsuario
 
   return (
     <div className="flex flex-col gap-5">
@@ -25,59 +32,49 @@ export default function Usuario({ existingLogin }: { existingLogin: string | nul
         </p>
       ) : (
         <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
-          Opcional. Preencha para criar um acesso ao sistema (perfil Aluno) para este
-          aluno. Deixe em branco para cadastrar sem login.
+          Defina o login e a senha de acesso ao sistema (perfil Aluno).
         </p>
       )}
 
       <div className="grid grid-cols-12 gap-x-4 gap-y-5">
         <div className="col-span-12 md:col-span-6">
-          <Label htmlFor="usuarioLogin" className="mb-1.5">
-            Login
-          </Label>
+          <CampoLabel htmlFor="usuarioLogin" obrigatorio={!readOnly}>Login</CampoLabel>
           <Input
             id="usuarioLogin"
             placeholder="Login de acesso"
             autoComplete="off"
-            disabled={hasUsuario}
             {...register("usuarioLogin")}
+            readOnly={hasUsuario}
+            {...atributosDoCampo("usuarioLogin", errors.usuarioLogin, !readOnly)}
           />
-          {errors.usuarioLogin && (
-            <p className="mt-1 text-xs text-destructive">{errors.usuarioLogin.message}</p>
-          )}
+          <ErroCampo id="usuarioLogin" mensagem={errors.usuarioLogin?.message} />
         </div>
 
         <div className="col-span-6 md:col-span-3">
-          <Label htmlFor="usuarioSenha" className="mb-1.5">
+          <CampoLabel htmlFor="usuarioSenha" obrigatorio={senhaObrigatoria}>
             {hasUsuario ? "Nova senha" : "Senha"}
-          </Label>
+          </CampoLabel>
           <Input
             id="usuarioSenha"
             type="password"
             placeholder={hasUsuario ? "Deixe em branco para manter" : undefined}
             autoComplete="new-password"
-            {...register("usuarioSenha")}
+            {...register("usuarioSenha", { deps: ["usuarioConfirmarSenha"] })}
+            {...atributosDoCampo("usuarioSenha", errors.usuarioSenha, senhaObrigatoria)}
           />
-          {errors.usuarioSenha && (
-            <p className="mt-1 text-xs text-destructive">{errors.usuarioSenha.message}</p>
-          )}
+          <ErroCampo id="usuarioSenha" mensagem={errors.usuarioSenha?.message} />
         </div>
 
         <div className="col-span-6 md:col-span-3">
-          <Label htmlFor="usuarioConfirmarSenha" className="mb-1.5">
-            Confirmar senha
-          </Label>
+          <CampoLabel htmlFor="usuarioConfirmarSenha" obrigatorio={senhaObrigatoria}>Confirmar senha</CampoLabel>
           <Input
             id="usuarioConfirmarSenha"
             type="password"
             autoComplete="new-password"
             {...register("usuarioConfirmarSenha")}
+            {...atributosDoCampo("usuarioConfirmarSenha", errors.usuarioConfirmarSenha, senhaObrigatoria)}
           />
-          {errors.usuarioConfirmarSenha && (
-            <p className="mt-1 text-xs text-destructive">
-              {errors.usuarioConfirmarSenha.message}
-            </p>
-          )}
+          <ErroCampo id="usuarioConfirmarSenha" mensagem={errors.usuarioConfirmarSenha?.message} />
         </div>
       </div>
     </div>

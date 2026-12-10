@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { FormProvider, useForm } from "react-hook-form"
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 
+import { AbasFormulario, contarErros, ResumoPendencias } from "@/components/form/abas"
+import { LegendaObrigatorios } from "@/components/form/campos"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { cn } from "@/lib/utils"
 import { ApiError } from "@/lib/http"
+import { formatoCpf, formatoTelefone, mascaraCpf, mascaraTelefone } from "@/lib/mascaras"
 import { getSessionUser } from "@/lib/session"
 import * as crud from "@/services/crud"
 import type { ProfessorCompleto, ProfessorDTO, ProfessorPayload } from "@/types/professor"
@@ -26,70 +28,73 @@ import TurmasPage from "./turmas-page"
 
 const PROFESSOR_ROLE: Role = "PROFESSOR"
 
-export const professorFormSchema = z
+const criarProfessorSchema = (temUsuario: boolean) =>
+  z
   .object({
-    nome: z.string().min(1, { message: "Nome é obrigatório" }),
-    cpf: z.string().min(1, { message: "CPF é obrigatório" }),
-    idade: z.string().min(1, { message: "Idade é obrigatório" }),
-    dataNascimento: z.string().optional(),
-    cargaHoraria: z.string().optional(),
+    nome: z.string().trim().min(1, { message: "Nome é obrigatório" }),
+    cpf: z
+      .string()
+      .min(1, { message: "CPF é obrigatório" })
+      .regex(formatoCpf, { message: "CPF incompleto" }),
+    idade: z.string().trim().min(1, { message: "Idade é obrigatória" }),
+    dataNascimento: z.string().trim().min(1, { message: "Data de nascimento é obrigatória" }),
+    cargaHoraria: z.string().trim().min(1, { message: "Carga horária é obrigatória" }),
 
-    cep: z.string().optional(),
-    rua: z.string().optional(),
-    numero: z.string().optional(),
-    complemento: z.string().optional(),
-    bairro: z.string().optional(),
-    cidade: z.string().optional(),
+    cep: z.string().trim().min(1, { message: "CEP é obrigatório" }),
+    rua: z.string().trim().min(1, { message: "Rua é obrigatória" }),
+    numero: z.string().trim().min(1, { message: "Número é obrigatório" }),
+    complemento: z.string().trim().min(1, { message: "Complemento é obrigatório" }),
+    bairro: z.string().trim().min(1, { message: "Bairro é obrigatório" }),
+    cidade: z.string().trim().min(1, { message: "Cidade é obrigatória" }),
 
     email: z
       .string()
+      .trim()
       .min(1, { message: "E-mail é obrigatório" })
       .email({ message: "E-mail inválido" }),
-    telefones: z.array(
+    telefones: z
+      .array(
       z.object({
         id: z.number().optional(),
-        numero: z.string().min(1, { message: "Número é obrigatório" }),
-        tipo: z.string().min(1, { message: "Tipo é obrigatório" }),
+        numero: z
+          .string()
+          .min(1, { message: "Número é obrigatório" })
+          .regex(formatoTelefone, { message: "Informe o DDD e o número completo" }),
+        tipo: z.string().trim().min(1, { message: "Tipo é obrigatório" }),
       })
-    ),
+      )
+      .min(1, { message: "Adicione ao menos um telefone" }),
 
-    banco: z.string().optional(),
-    agencia: z.string().optional(),
-    conta: z.string().optional(),
-    pix: z.string().optional(),
+    banco: z.string().trim().min(1, { message: "Banco é obrigatório" }),
+    agencia: z.string().trim().min(1, { message: "Agência é obrigatória" }),
+    conta: z.string().trim().min(1, { message: "Conta é obrigatória" }),
+    pix: z.string().trim().min(1, { message: "Chave Pix é obrigatória" }),
 
-    usuarioLogin: z.string().optional(),
-    usuarioSenha: z.string().optional(),
-    usuarioConfirmarSenha: z.string().optional(),
+    usuarioLogin: z.string().trim().min(1, { message: "Login é obrigatório" }),
+    usuarioSenha: z.string(),
+    usuarioConfirmarSenha: z.string(),
   })
-  .superRefine(({ usuarioLogin, usuarioSenha, usuarioConfirmarSenha }, ctx) => {
-    const querCriarUsuario = usuarioSenha || usuarioConfirmarSenha
-    if (!querCriarUsuario) return
-
-    if (!usuarioLogin?.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["usuarioLogin"],
-        message: "Login é obrigatório para criar o acesso",
-      })
-    }
-    if (!usuarioSenha || usuarioSenha.length < 6) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["usuarioSenha"],
-        message: "Senha deve ter ao menos 6 caracteres",
-      })
-    }
-    if (usuarioSenha !== usuarioConfirmarSenha) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["usuarioConfirmarSenha"],
-        message: "As senhas não coincidem",
-      })
+  .superRefine(({ usuarioSenha, usuarioConfirmarSenha }, ctx) => {
+    // Com usuário já cadastrado, senha em branco mantém a atual.
+    if (!temUsuario || usuarioSenha || usuarioConfirmarSenha) {
+      if (usuarioSenha.length < 6) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["usuarioSenha"],
+          message: usuarioSenha
+            ? "Senha deve ter ao menos 6 caracteres"
+            : "Senha é obrigatória",
+        })
+      }
+      if (!usuarioConfirmarSenha) {
+        ctx.addIssue({ code: "custom", path: ["usuarioConfirmarSenha"], message: "Confirme a senha" })
+      } else if (usuarioSenha !== usuarioConfirmarSenha) {
+        ctx.addIssue({ code: "custom", path: ["usuarioConfirmarSenha"], message: "As senhas não coincidem" })
+      }
     }
   })
 
-export type ProfessorFormValues = z.infer<typeof professorFormSchema>
+export type ProfessorFormValues = z.infer<ReturnType<typeof criarProfessorSchema>>
 
 const ENTIDADE = "professores"
 
@@ -119,7 +124,7 @@ const emptyValues: ProfessorFormValues = {
 function mapProfessorToForm(professor: ProfessorDTO): ProfessorFormValues {
   return {
     nome: professor.nome ?? "",
-    cpf: professor.cpf ?? "",
+    cpf: mascaraCpf(professor.cpf ?? ""),
     idade: professor.idade !== null && professor.idade !== undefined ? String(professor.idade) : "",
     dataNascimento: professor.dataNascimento ?? "",
     cargaHoraria: professor.cargaHoraria ?? "",
@@ -132,7 +137,7 @@ function mapProfessorToForm(professor: ProfessorDTO): ProfessorFormValues {
     email: professor.email ?? "",
     telefones: professor.telefones.map((telefone) => ({
       id: telefone.id,
-      numero: telefone.numero,
+      numero: mascaraTelefone(telefone.numero ?? ""),
       tipo: telefone.tipo,
     })),
     banco: professor.dadosBancarios?.banco ?? "",
@@ -140,39 +145,33 @@ function mapProfessorToForm(professor: ProfessorDTO): ProfessorFormValues {
     conta: professor.dadosBancarios?.conta ?? "",
     pix: professor.dadosBancarios?.pix ?? "",
     usuarioLogin: professor.usuarioLogin ?? "",
+    usuarioSenha: "",
+    usuarioConfirmarSenha: "",
   }
 }
 
 function buildPayload(values: ProfessorFormValues): ProfessorPayload {
-  const hasEndereco =
-    values.cep || values.rua || values.numero || values.bairro || values.cidade
-  const hasDadosBancarios = values.banco || values.agencia || values.conta || values.pix
-
   return {
     nome: values.nome,
     cpf: values.cpf,
     idade: Number(values.idade),
-    dataNascimento: values.dataNascimento || undefined,
+    dataNascimento: values.dataNascimento,
     email: values.email,
-    cargaHoraria: values.cargaHoraria || undefined,
-    endereco: hasEndereco
-      ? {
-          cep: values.cep ?? "",
-          rua: values.rua ?? "",
-          numero: values.numero ?? "",
-          bairro: values.bairro ?? "",
-          cidade: values.cidade ?? "",
-          complemento: values.complemento,
-        }
-      : undefined,
-    dadosBancarios: hasDadosBancarios
-      ? {
-          banco: values.banco ?? "",
-          agencia: values.agencia ?? "",
-          conta: values.conta ?? "",
-          pix: values.pix ?? "",
-        }
-      : undefined,
+    cargaHoraria: values.cargaHoraria,
+    endereco: {
+      cep: values.cep,
+      rua: values.rua,
+      numero: values.numero,
+      bairro: values.bairro,
+      cidade: values.cidade,
+      complemento: values.complemento,
+    },
+    dadosBancarios: {
+      banco: values.banco,
+      agencia: values.agencia,
+      conta: values.conta,
+      pix: values.pix,
+    },
     telefones: values.telefones,
   }
 }
@@ -220,8 +219,14 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
   const [existingUsuarioId, setExistingUsuarioId] = useState<number | null>(null)
   const [turmas, setTurmas] = useState<Turma[]>([])
 
+  const resolver = useMemo(
+    () => zodResolver(criarProfessorSchema(Boolean(existingUsuarioLogin))),
+    [existingUsuarioLogin]
+  )
   const form = useForm<ProfessorFormValues>({
-    resolver: zodResolver(professorFormSchema),
+    resolver,
+    // Na edição os erros aparecem ao abrir, então precisam sumir já ao digitar.
+    mode: mode === "edit" ? "onChange" : "onSubmit",
     defaultValues: emptyValues,
     disabled: readOnly,
   })
@@ -229,9 +234,25 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
     formState: { errors },
   } = form
 
-  const tabHasError = (tabId: TabId) => tabFields[tabId].some((field) => Boolean(errors[field]))
 
-  const availableTabs = tabs.filter((tab) => tab.id !== "turmas" || mode === "edit")
+  const availableTabs = tabs
+    .filter((tab) => tab.id !== "turmas" || mode === "edit")
+    .map((tab) => ({
+      ...tab,
+      pendencias: readOnly
+        ? 0
+        : tabFields[tab.id].reduce((total, campo) => total + contarErros(errors[campo]), 0),
+    }))
+
+  // Cadastro antigo incompleto: aponta o que falta assim que a tela abre.
+  useEffect(() => {
+    if (mode === "edit" && loadStatus === "ready" && !readOnly) form.trigger()
+  }, [mode, loadStatus, readOnly, form])
+
+  const irParaPrimeiraPendencia = (invalidos: object) => {
+    const aba = availableTabs.find((tab) => tabFields[tab.id].some((campo) => campo in invalidos))
+    if (aba) setActiveTab(aba.id)
+  }
 
   useEffect(() => {
     // PROFESSOR não cria professor (backend restringe criar/editar a ADMIN) —
@@ -255,7 +276,7 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
         if (cancelled) return
         form.reset(mapProfessorToForm(professor))
         setExistingUsuarioLogin(professor.usuarioLogin)
-        setExistingUsuarioId(professor.usuarioID)
+        setExistingUsuarioId(professor.usuarioID || null)
         setTurmas(professor.turmas ?? [])
         setLoadStatus("ready")
       })
@@ -275,18 +296,14 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
     const payload = buildPayload(values)
 
     try {
-      // Só mexe no usuário se uma senha nova foi digitada — o backend criptografa a
-      // senha embutida no próprio salvamento do Professor (agora em cascata, igual
-      // Aluno). Ao atualizar um usuário que já existe, manda o id de volta — sem
-      // ele o Hibernate acha que é um Usuario novo e tenta inserir, colidindo com o
-      // login (unique).
-      if (values.usuarioSenha) {
-        payload.usuario = {
-          id: existingUsuarioId ?? undefined,
-          login: values.usuarioLogin ?? "",
-          senha: values.usuarioSenha,
-          role: PROFESSOR_ROLE,
-        }
+      // O usuário vai sempre que existir: se o corpo o omitir, o backend criptografa
+      // de novo a senha já gravada e o login para de funcionar. Com o id e sem senha,
+      // a senha atual é mantida. O id também evita que o Hibernate crie um usuário novo.
+      payload.usuario = {
+        id: existingUsuarioId ?? undefined,
+        login: existingUsuarioLogin ?? values.usuarioLogin,
+        senha: values.usuarioSenha || undefined,
+        role: PROFESSOR_ROLE,
       }
 
       if (mode === "create") {
@@ -324,48 +341,26 @@ export default function ProfessorForm({ mode, professorId }: ProfessorFormProps)
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form noValidate
+        onSubmit={form.handleSubmit(onSubmit, irParaPrimeiraPendencia)} className="flex flex-col gap-4">
         <Card className="gap-0 overflow-hidden py-0">
-          <div className="flex border-b">
-            {availableTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "cursor-pointer border-b-2 px-6 py-3 text-sm font-medium transition-colors justify-between flex-1 ",
-                  activeTab === tab.id
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  {tab.label}
-                  {tabHasError(tab.id) && (
-                    <span
-                      className="size-1.5 rounded-full bg-destructive"
-                      aria-label="Esta aba tem campos com erro"
-                    />
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
+          <AbasFormulario abas={availableTabs} ativa={activeTab} onChange={setActiveTab} />
           <CardContent className="py-6">
-            {activeTab === "dados" && <DadosPessoais />}
-            {activeTab === "endereco" && <Endereco />}
+            {activeTab === "dados" && <DadosPessoais readOnly={readOnly} />}
+            {activeTab === "endereco" && <Endereco readOnly={readOnly} />}
             {activeTab === "contato" && <Contato readOnly={readOnly} />}
-            {activeTab === "bancarios" && <DadosBancarios />}
-            {activeTab === "usuario" && <Usuario existingLogin={existingUsuarioLogin} />}
+            {activeTab === "bancarios" && <DadosBancarios readOnly={readOnly} />}
+            {activeTab === "usuario" && <Usuario existingLogin={existingUsuarioLogin} readOnly={readOnly} />}
             {activeTab === "turmas" && mode === "edit" && <TurmasPage turmas={turmas} />}
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-end gap-3">
-          {!readOnly && Object.keys(errors).length > 0 && (
-            <p className="text-sm text-destructive" role="alert">
-              Existem campos obrigatórios ou inválidos — verifique as abas marcadas.
-            </p>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {!readOnly && (
+            <>
+              <LegendaObrigatorios />
+              <ResumoPendencias abas={availableTabs} />
+            </>
           )}
           {!readOnly && saveError && (
             <p className="text-sm text-destructive" role="alert">

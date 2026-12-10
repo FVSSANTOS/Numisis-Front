@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Plus, Trash2 } from "lucide-react"
 
+import { CampoLabel, ErroCampo, mensagemObrigatorio } from "@/components/form/campos"
 import { FrequenciaDialog } from "@/components/frequencia-dialog"
 import { Button } from "@/components/ui/button"
 import {
@@ -19,7 +20,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { DataTable } from "@/components/ui/data-table"
 import { EntityCombobox } from "@/components/ui/entity-combobox"
-import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -143,7 +143,7 @@ export default function HistoricoEscolarPage({
     setFormError(null)
 
     if (!turmaId) {
-      setFormError("Selecione uma turma")
+      setFormError(mensagemObrigatorio)
       return
     }
 
@@ -307,23 +307,23 @@ export default function HistoricoEscolarPage({
 
         <div className="grid grid-cols-12 items-end gap-x-4 gap-y-3">
           <div className="col-span-12 md:col-span-7">
-            <Label htmlFor="turmaId" className="mb-1.5">
-              Turma
-            </Label>
+            <CampoLabel htmlFor="turmaId">Turma</CampoLabel>
             <EntityCombobox
               id="turmaId"
+              invalid={formError === mensagemObrigatorio}
               value={turmaId}
               onChange={setTurmaId}
               options={turmaOptions}
               placeholder="Buscar turma..."
               emptyMessage="Nenhuma turma encontrada."
             />
+            {formError === mensagemObrigatorio && (
+              <ErroCampo id="turmaId" mensagem="Selecione uma turma" />
+            )}
           </div>
 
           <div className="col-span-8 md:col-span-4">
-            <Label htmlFor="situacao" className="mb-1.5">
-              Situação
-            </Label>
+            <CampoLabel htmlFor="situacao">Situação</CampoLabel>
             <Select
               value={situacao}
               onValueChange={(value) => setSituacao(value as StatusHistorico)}
@@ -345,13 +345,14 @@ export default function HistoricoEscolarPage({
               className="w-full"
               onClick={handleMatricular}
               disabled={submitting}
+              aria-label="Matricular na turma"
             >
               <Plus />
             </Button>
           </div>
         </div>
 
-        {formError && (
+        {formError && formError !== mensagemObrigatorio && (
           <p className="text-xs text-destructive" role="alert">
             {formError}
           </p>

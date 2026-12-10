@@ -25,6 +25,7 @@ interface EntityComboboxProps {
   options: EntityComboboxOption[]
   placeholder: string
   emptyMessage: string
+  invalid?: boolean
 }
 
 export function EntityCombobox({
@@ -34,6 +35,7 @@ export function EntityCombobox({
   options,
   placeholder,
   emptyMessage,
+  invalid,
 }: EntityComboboxProps) {
   const selected = options.find((option) => option.value === value) ?? null
 
@@ -43,8 +45,14 @@ export function EntityCombobox({
       value={selected}
       onValueChange={(item) => onChange(item ? item.value : "")}
     >
-      <ComboboxInputGroup>
-        <ComboboxInput id={id} placeholder={placeholder} />
+      <ComboboxInputGroup className="has-aria-invalid:border-destructive has-aria-invalid:ring-3 has-aria-invalid:ring-destructive/20">
+        <ComboboxInput
+          id={id}
+          placeholder={placeholder}
+          aria-required
+          aria-invalid={invalid}
+          aria-describedby={invalid ? `${id}-erro` : undefined}
+        />
         <ComboboxTrigger />
       </ComboboxInputGroup>
       <ComboboxPortal>

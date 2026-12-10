@@ -7,6 +7,12 @@ import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 
+import {
+  atributosDoCampo,
+  CampoLabel,
+  ErroCampo,
+  LegendaObrigatorios,
+} from "@/components/form/campos"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { EntityCombobox } from "@/components/ui/entity-combobox"
@@ -14,16 +20,17 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ApiError } from "@/lib/http"
+import { mascaraCpf } from "@/lib/mascaras"
 import * as crud from "@/services/crud"
 import type { AlunoDTO } from "@/types/aluno"
 import type { Curso } from "@/types/curso"
 import type { Matricula, MatriculaPayload } from "@/types/matricula"
 
 export const matriculaFormSchema = z.object({
-  alunoId: z.string().min(1, { message: "Aluno é obrigatório" }),
-  cursoId: z.string().min(1, { message: "Curso é obrigatório" }),
-  dataMatricula: z.string().min(1, { message: "Data da matrícula é obrigatória" }),
-  situacao: z.string().min(1, { message: "Situação é obrigatória" }),
+  alunoId: z.string().trim().min(1, { message: "Aluno é obrigatório" }),
+  cursoId: z.string().trim().min(1, { message: "Curso é obrigatório" }),
+  dataMatricula: z.string().trim().min(1, { message: "Data da matrícula é obrigatória" }),
+  situacao: z.string().trim().min(1, { message: "Situação é obrigatória" }),
 })
 
 export type MatriculaFormValues = z.infer<typeof matriculaFormSchema>
@@ -155,20 +162,20 @@ export default function MatriculaForm({ mode, matriculaId }: MatriculaFormProps)
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form noValidate
+        onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <Card className="gap-0 overflow-hidden py-0">
           <CardContent className="flex flex-col gap-5 py-6">
             <div className="grid grid-cols-12 gap-x-4 gap-y-5">
               <div className="col-span-12 md:col-span-6">
-                <Label htmlFor="alunoId" className="mb-1.5">
-                  Aluno
-                </Label>
+                <CampoLabel htmlFor="alunoId">Aluno</CampoLabel>
                 <Controller
                   control={control}
                   name="alunoId"
                   render={({ field }) => (
                     <EntityCombobox
                       id="alunoId"
+                        invalid={Boolean(errors.alunoId)}
                       value={field.value}
                       onChange={field.onChange}
                       options={alunos.map((aluno) => ({ value: String(aluno.id), label: aluno.nome }))}
@@ -177,9 +184,7 @@ export default function MatriculaForm({ mode, matriculaId }: MatriculaFormProps)
                     />
                   )}
                 />
-                {errors.alunoId && (
-                  <p className="mt-1 text-xs text-destructive">{errors.alunoId.message}</p>
-                )}
+                <ErroCampo id="alunoId" mensagem={errors.alunoId?.message} />
               </div>
 
               <div className="col-span-12 md:col-span-6">
@@ -188,7 +193,7 @@ export default function MatriculaForm({ mode, matriculaId }: MatriculaFormProps)
                 </Label>
                 <Input
                   id="cpfAluno"
-                  value={alunoSelecionado?.cpf ?? ""}
+                  value={mascaraCpf(alunoSelecionado?.cpf ?? "")}
                   placeholder="Selecione um aluno"
                   disabled
                   readOnly
@@ -196,15 +201,14 @@ export default function MatriculaForm({ mode, matriculaId }: MatriculaFormProps)
               </div>
 
               <div className="col-span-12 md:col-span-6">
-                <Label htmlFor="cursoId" className="mb-1.5">
-                  Curso
-                </Label>
+                <CampoLabel htmlFor="cursoId">Curso</CampoLabel>
                 <Controller
                   control={control}
                   name="cursoId"
                   render={({ field }) => (
                     <EntityCombobox
                       id="cursoId"
+                        invalid={Boolean(errors.cursoId)}
                       value={field.value}
                       onChange={field.onChange}
                       options={cursos.map((curso) => ({ value: String(curso.id), label: curso.nome }))}
@@ -213,31 +217,27 @@ export default function MatriculaForm({ mode, matriculaId }: MatriculaFormProps)
                     />
                   )}
                 />
-                {errors.cursoId && (
-                  <p className="mt-1 text-xs text-destructive">{errors.cursoId.message}</p>
-                )}
+                <ErroCampo id="cursoId" mensagem={errors.cursoId?.message} />
               </div>
 
               <div className="col-span-6">
-                <Label htmlFor="dataMatricula" className="mb-1.5">
-                  Data da matrícula
-                </Label>
-                <Input id="dataMatricula" type="date" {...register("dataMatricula")} />
-                {errors.dataMatricula && (
-                  <p className="mt-1 text-xs text-destructive">{errors.dataMatricula.message}</p>
-                )}
+                <CampoLabel htmlFor="dataMatricula">Data da matrícula</CampoLabel>
+                <Input id="dataMatricula" type="date" {...register("dataMatricula")} {...atributosDoCampo("dataMatricula", errors.dataMatricula)} />
+                <ErroCampo id="dataMatricula" mensagem={errors.dataMatricula?.message} />
               </div>
 
               <div className="col-span-6">
-                <Label htmlFor="situacao" className="mb-1.5">
-                  Situação
-                </Label>
+                <CampoLabel htmlFor="situacao">Situação</CampoLabel>
                 <Controller
                   control={control}
                   name="situacao"
                   render={({ field }) => (
                     <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger id="situacao" className="w-full">
+                      <SelectTrigger
+                        id="situacao"
+                        className="w-full"
+                        {...atributosDoCampo("situacao", errors.situacao)}
+                      >
                         <SelectValue placeholder="Selecione a situação" />
                       </SelectTrigger>
                       <SelectContent>
@@ -248,15 +248,19 @@ export default function MatriculaForm({ mode, matriculaId }: MatriculaFormProps)
                     </Select>
                   )}
                 />
-                {errors.situacao && (
-                  <p className="mt-1 text-xs text-destructive">{errors.situacao.message}</p>
-                )}
+                <ErroCampo id="situacao" mensagem={errors.situacao?.message} />
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <LegendaObrigatorios />
+          {Object.keys(errors).length > 0 && (
+            <p className="text-sm text-destructive" role="alert">
+              Há campos em branco ou inválidos.
+            </p>
+          )}
           {saveError && (
             <p className="text-sm text-destructive" role="alert">
               {saveError}

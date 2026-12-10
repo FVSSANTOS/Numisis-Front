@@ -42,7 +42,7 @@ Retorno: `200 OK`
 | `id` | number | |
 | `nome` | string | |
 | `cpf` | string | |
-| `idade` | number | |
+| `idade` | number \| `null` | |
 | `dataNascimento` | string (`yyyy-MM-dd`) | |
 | `email` | string | |
 | `cargaHoraria` | string | |
@@ -51,7 +51,7 @@ Retorno: `200 OK`
 | `dadosBancarios` | objeto `DadosBancarios` \| `null` | ver [dados-bancarios.md](dados-bancarios.md) |
 | `turmas` | `Turma[]` | turmas lecionadas pelo professor — ver [turma.md](turma.md) (lembrando que cada `Turma` tem `disciplina`/`professor` write-only, ocultos na resposta) |
 | `usuarioLogin` | string \| `null` | apenas o `login` do `Usuario` vinculado |
-| `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`). Use este campo para casar o usuário logado com o `Professor` correspondente — ainda assim, prefira `GET /api/professores/me` (abaixo) em vez de listar tudo e filtrar no cliente |
+| `usuarioID` | number | id do `Usuario` vinculado (o mesmo `id` retornado em `LoginResponse`/`SessionUser`). Use este campo para casar o usuário logado com o `Professor` correspondente — ainda assim, prefira `GET /api/professores/me` (abaixo) em vez de listar tudo e filtrar no cliente. `0` se não houver usuário |
 
 Não inclui `dataCadastro` nem o objeto `Usuario` completo (só `usuarioLogin`/`usuarioID`).
 

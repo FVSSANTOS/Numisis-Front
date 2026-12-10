@@ -2,8 +2,9 @@
 
 import { useFormContext } from "react-hook-form"
 
+import { atributosDoCampo, CampoLabel, ErroCampo } from "@/components/form/campos"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { comMascara, mascaraCpf } from "@/lib/mascaras"
 import type { ProfessorFormValues } from "./professor-form"
 
 type DadosField = keyof Pick<
@@ -29,7 +30,7 @@ const fields: {
   { name: "cargaHoraria", label: "Carga Horária", span: "col-span-12 md:col-span-6" },
 ]
 
-export default function DadosPessoais() {
+export default function DadosPessoais({ readOnly = false }: { readOnly?: boolean }) {
   const {
     register,
     formState: { errors },
@@ -39,13 +40,18 @@ export default function DadosPessoais() {
     <div className="grid grid-cols-12 gap-x-4 gap-y-5">
       {fields.map(({ name, label, span, type }) => (
         <div key={name} className={span}>
-          <Label htmlFor={name} className="mb-1.5">
+          <CampoLabel htmlFor={name} obrigatorio={!readOnly}>
             {label}
-          </Label>
-          <Input id={name} type={type ?? "text"} placeholder={label} {...register(name)} />
-          {errors[name] && (
-            <p className="mt-1 text-xs text-destructive">{errors[name]?.message}</p>
-          )}
+          </CampoLabel>
+          <Input
+            id={name}
+            type={type ?? "text"}
+            placeholder={name === "cpf" ? "000.000.000-00" : label}
+            {...(name === "cpf" ? comMascara(register(name), mascaraCpf) : register(name))}
+            inputMode={name === "cpf" ? "numeric" : undefined}
+            {...atributosDoCampo(name, errors[name], !readOnly)}
+          />
+          <ErroCampo id={name} mensagem={errors[name]?.message} />
         </div>
       ))}
     </div>

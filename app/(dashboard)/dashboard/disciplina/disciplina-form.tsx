@@ -7,18 +7,23 @@ import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 
+import {
+  atributosDoCampo,
+  CampoLabel,
+  ErroCampo,
+  LegendaObrigatorios,
+} from "@/components/form/campos"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { ApiError } from "@/lib/http"
 import * as crud from "@/services/crud"
 import type { DisciplinaDTO, DisciplinaPayload } from "@/types/disciplina"
 
 export const disciplinaFormSchema = z.object({
-  nome: z.string().min(1, { message: "Nome é obrigatório" }),
-  descricao: z.string().min(1, { message: "Descrição é obrigatória" }),
+  nome: z.string().trim().min(1, { message: "Nome é obrigatório" }),
+  descricao: z.string().trim().min(1, { message: "Descrição é obrigatória" }),
 })
 
 export type DisciplinaFormValues = z.infer<typeof disciplinaFormSchema>
@@ -128,37 +133,37 @@ export default function DisciplinaForm({ mode, disciplinaId }: DisciplinaFormPro
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form noValidate
+        onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <Card className="gap-0 overflow-hidden py-0">
           <CardContent className="flex flex-col gap-5 py-6">
             <div>
-              <Label htmlFor="nome" className="mb-1.5">
-                Nome
-              </Label>
-              <Input id="nome" placeholder="Nome da disciplina" {...register("nome")} />
-              {errors.nome && (
-                <p className="mt-1 text-xs text-destructive">{errors.nome.message}</p>
-              )}
+              <CampoLabel htmlFor="nome">Nome</CampoLabel>
+              <Input id="nome" placeholder="Nome da disciplina" {...register("nome")} {...atributosDoCampo("nome", errors.nome)} />
+              <ErroCampo id="nome" mensagem={errors.nome?.message} />
             </div>
 
             <div>
-              <Label htmlFor="descricao" className="mb-1.5">
-                Descrição
-              </Label>
+              <CampoLabel htmlFor="descricao">Descrição</CampoLabel>
               <Textarea
                 id="descricao"
                 placeholder="Descrição da disciplina"
                 rows={4}
                 {...register("descricao")}
+                {...atributosDoCampo("descricao", errors.descricao)}
               />
-              {errors.descricao && (
-                <p className="mt-1 text-xs text-destructive">{errors.descricao.message}</p>
-              )}
+              <ErroCampo id="descricao" mensagem={errors.descricao?.message} />
             </div>
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <LegendaObrigatorios />
+          {Object.keys(errors).length > 0 && (
+            <p className="text-sm text-destructive" role="alert">
+              Há campos em branco ou inválidos.
+            </p>
+          )}
           {saveError && (
             <p className="text-sm text-destructive" role="alert">
               {saveError}

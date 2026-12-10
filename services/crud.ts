@@ -54,29 +54,3 @@ export async function atualizar<T>(entidade: string, id: number, payload: unknow
 export async function excluir(entidade: string, id: number): Promise<void> {
   await api.delete(`/api/${entidade}/${id}`)
 }
-
-export async function listarArquivos(entidade: string): Promise<string[]> {
-  const { data } = await api.get<AuthResponse<string[]>>(`/api/${entidade}/files`)
-  return data.dado ?? []
-}
-
-/** GET /api/{entidade}/{filename} retorna o binário (Resource), não AuthResponse. */
-export async function obterBlobUrlImagem(entidade: string, nomeImagem: string): Promise<string> {
-  const { data } = await api.get<Blob>(`/api/${entidade}/${encodeURIComponent(nomeImagem)}`, {
-    responseType: "blob",
-  })
-  return URL.createObjectURL(data)
-}
-
-export async function salvarImagem<T>(entidade: string, imagem: File): Promise<T> {
-  const formData = new FormData()
-  formData.append("file", imagem)
-  const { data } = await api.post<AuthResponse<T>>(`/api/${entidade}/`, formData, {
-    headers: { "Content-Type": "multipart/form-data" },
-  })
-  return data.dado
-}
-
-export async function excluirImagem(entidade: string, nomeImagem: string): Promise<void> {
-  await api.delete(`/api/${entidade}/${encodeURIComponent(nomeImagem)}`)
-}

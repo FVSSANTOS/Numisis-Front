@@ -7,6 +7,7 @@ import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 
+import { LegendaObrigatorios } from "@/components/form/campos"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ApiError } from "@/lib/http"
@@ -16,8 +17,8 @@ import type { Curso, CursoPayload } from "@/types/curso"
 import DadosCurso from "./curso-page"
 
 export const cursoFormSchema = z.object({
-  nome: z.string().min(1, { message: "Nome é obrigatório" }),
-  descricao: z.string().min(1, { message: "Descrição é obrigatória" }),
+  nome: z.string().trim().min(1, { message: "Nome é obrigatório" }),
+  descricao: z.string().trim().min(1, { message: "Descrição é obrigatória" }),
 })
 
 export type CursoFormValues = z.infer<typeof cursoFormSchema>
@@ -123,17 +124,19 @@ export default function CursoForm({ mode, cursoId }: CursoFormProps) {
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+      <form noValidate
+        onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <Card className="gap-0 overflow-hidden py-0">
           <CardContent className="py-6">
             <DadosCurso />
           </CardContent>
         </Card>
 
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <LegendaObrigatorios />
           {Object.keys(errors).length > 0 && (
             <p className="text-sm text-destructive" role="alert">
-              Existem campos obrigatórios ou inválidos.
+              Há campos em branco ou inválidos.
             </p>
           )}
           {saveError && (

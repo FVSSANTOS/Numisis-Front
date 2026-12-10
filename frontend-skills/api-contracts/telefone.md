@@ -15,7 +15,7 @@ Sem regra específica em `SecurityConfig` → cai em "qualquer usuário autentic
 | `id` | number | |
 | `numero` | string | |
 | `tipo` | string | texto livre (ex.: "celular", "fixo") — sem enum |
-| `pessoa` | objeto `Pessoa` (Aluno/Professor) \| `null` | relação `@ManyToOne` — **sem `@JsonIgnore`**, então aparece na resposta e pode aninhar a pessoa inteira |
+| `pessoa` | — | dono do telefone (`@ManyToOne`). **Nunca aparece na resposta** (`@JsonIgnore`) e é ignorado se enviado no corpo |
 
 Sem validações declaradas.
 
@@ -45,7 +45,7 @@ Retorno: `200 OK`, `{ "message": "Telefone encontrado com sucesso!", "dado": { /
 
 `POST /api/telefones`
 
-Body: `{ "numero": string, "tipo": string, "pessoa": { "id": number } }` — para vincular a um aluno/professor existente, envie `pessoa.id`.
+Body: `{ "numero": string, "tipo": string }`. Um telefone criado por este endpoint **não fica ligado a ninguém**; para cadastrar o telefone de um aluno ou professor, envie a lista `telefones` em `/api/alunos` ou `/api/professores`.
 
 Retorno: `201 Created`, `{ "message": "Telefone salvo com sucesso!", "dado": { /* Telefone */ } }`.
 
@@ -55,7 +55,7 @@ Retorno: `201 Created`, `{ "message": "Telefone salvo com sucesso!", "dado": { /
 
 `PUT /api/telefones/{id}`
 
-Retorno: `200 OK`, `{ "message": "Telefone atualizado com sucesso!", "dado": { /* Telefone */ } }`.
+Retorno: `200 OK`, `{ "message": "Telefone atualizado com sucesso!", "dado": { /* Telefone */ } }`. O vínculo com a pessoa é preservado.
 
 ---
 
@@ -67,4 +67,4 @@ Retorno: `204 No Content`, `{ "message": "Telefone deletado com sucesso!" }`, ou
 
 ## Observações
 
-- A relação `Pessoa.telefones` (`@OneToMany(cascade = ALL, orphanRemoval = true)`) também pode ser gerenciada embutindo a lista `telefones` no corpo de `POST`/`PUT /api/alunos` e `/api/professores` — nesse caso os telefones são criados/atualizados/removidos em cascata junto com a pessoa (remover um item da lista ao editar exclui o telefone). Este endpoint (`/api/telefones`) continua útil para CRUD avulso ou quando a pessoa já existe e você só quer adicionar/editar um telefone sem reenviar o objeto Aluno/Professor inteiro.
+- Os telefones de aluno e professor são gerenciados pela lista `telefones` no corpo de `POST`/`PUT /api/alunos` e `/api/professores`: são gravados em cascata e ligados à pessoa. **No `PUT`, a lista substitui a atual**: mantenha o `id` de cada telefone existente; item removido é excluído, e omitir o campo apaga todos. `/api/telefones` serve para consultar, editar ou excluir um telefone existente.
